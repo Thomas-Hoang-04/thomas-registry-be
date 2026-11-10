@@ -2,31 +2,47 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(ktorLibs.plugins.ktor)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlinter)
 }
 
 group = "com.thomas"
 version = "1.0.0"
 
 application {
-    mainClass = "io.ktor.server.netty.EngineMain"
+    mainClass = "hub.MainKt"
 }
 
 kotlin {
     jvmToolchain(21)
 }
 dependencies {
+    implementation(ktorLibs.client.cio)
+    implementation(ktorLibs.client.core)
     implementation(ktorLibs.serialization.kotlinx.json)
     implementation(ktorLibs.server.auth)
     implementation(ktorLibs.server.callLogging)
-    implementation(ktorLibs.server.config.yaml)
     implementation(ktorLibs.server.contentNegotiation)
     implementation(ktorLibs.server.core)
+    implementation(ktorLibs.server.doubleReceive)
     implementation(ktorLibs.server.forwardedHeader)
     implementation(ktorLibs.server.netty)
+    implementation(ktorLibs.server.rateLimit)
     implementation(ktorLibs.server.sessions)
     implementation(ktorLibs.server.statusPages)
     implementation(libs.logback.classic)
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.java.time)
+    implementation(libs.sqlite.jdbc)
 
     testImplementation(kotlin("test"))
+    testImplementation(ktorLibs.client.mock)
     testImplementation(ktorLibs.server.testHost)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
