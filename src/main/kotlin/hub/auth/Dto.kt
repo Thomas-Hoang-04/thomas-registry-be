@@ -1,0 +1,27 @@
+package hub.auth
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class LoginRequest(
+    val username: String,
+    val password: String,
+)
+
+@Serializable
+data class Me(
+    val username: String,
+    val admin: Boolean,
+    val passkeyCount: Int,
+    val registryHost: String,
+)
+
+@Serializable
+data class SessionCookie(
+    val id: String,
+)
+
+data class User(
+    val name: String,
+    val admin: Boolean,
+)
