@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.thomas"
-version = "1.0.0"
+version = "0.2.0"
 
 application {
     mainClass = "hub.MainKt"
@@ -45,4 +45,19 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.processResources {
+    inputs.property("version", version)
+    filesMatching("version.txt") { expand("version" to version) }
+}
+
+val sqliteNatives = listOf("Linux-Musl/aarch64", "Linux/x86_64")
+
+configurations.runtimeClasspath {
+    exclude(group = "io.netty", module = "netty-codec-native-quic")
+}
+
+tasks.shadowJar {
+    exclude { f -> f.path.startsWith("org/sqlite/native/") && sqliteNatives.none { f.path.contains("/$it/") } }
 }
