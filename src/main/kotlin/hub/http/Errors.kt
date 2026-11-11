@@ -4,6 +4,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.application.log
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import kotlinx.serialization.Serializable
@@ -14,7 +16,7 @@ data class ApiError(
     val message: String,
 )
 
-class ApiException(
+open class ApiException(
     val status: HttpStatusCode,
     val code: String,
     override val message: String,
@@ -25,12 +27,21 @@ fun Application.errors() {
         exception<ApiException> { call, e ->
             call.respond(e.status, ApiError(e.code, e.message))
         }
+        exception<BadRequestException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Bad request"))
+        }
+        exception<ContentTransformationException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Bad request"))
+        }
         exception<Throwable> { call, e ->
             call.application.log.error("Unhandled error", e)
             call.respond(HttpStatusCode.InternalServerError, ApiError("internal", "Something went wrong"))
         }
         status(HttpStatusCode.NotFound) { call, _ ->
             call.respond(HttpStatusCode.NotFound, ApiError("not_found", "Not found"))
+        }
+        status(HttpStatusCode.TooManyRequests) { call, _ ->
+            call.respond(HttpStatusCode.TooManyRequests, ApiError("rate_limited", "Too many requests"))
         }
     }
 }
