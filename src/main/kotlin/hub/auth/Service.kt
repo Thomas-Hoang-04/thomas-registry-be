@@ -9,6 +9,7 @@ import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -44,7 +45,6 @@ class AuthService(
                 it[Sessions.username] = username
                 it[createdAt] = now.toString()
                 it[expiresAt] = now.plus(SESSION_HOURS, ChronoUnit.HOURS).toString()
-                it[lastSeenAt] = now.toString()
                 it[passwordAt] = now.toString()
             }
             Activity.insert {
@@ -71,6 +71,11 @@ class AuthService(
 
     suspend fun signOut(id: String) {
         db.write { Sessions.deleteWhere { idHash eq hash(id) } }
+    }
+
+    suspend fun prune() {
+        val now = clock.instant().truncatedTo(ChronoUnit.SECONDS).toString()
+        db.write { Sessions.deleteWhere { expiresAt lessEq now } }
     }
 
     fun me(user: User) = Me(user.name, user.admin, 0, registryHost)

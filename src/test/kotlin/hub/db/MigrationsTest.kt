@@ -12,15 +12,16 @@ class MigrationsTest {
     lateinit var dir: Path
 
     @Test
-    fun `applies V001 once, however often it runs`() {
+    fun `applies each migration once, however often it runs`() {
         val db = connect(dir.resolve("hub.db").toString())
         Migrations.apply(db)
         Migrations.apply(db)
         transaction(db) {
             val jdbc = connection.connection as Connection
-            assertEquals("1", jdbc.scalar("SELECT COUNT(*) FROM schema_version"))
+            assertEquals("2", jdbc.scalar("SELECT COUNT(*) FROM schema_version"))
             assertEquals("12", jdbc.scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'"))
             assertEquals("10", jdbc.scalar("SELECT keep_newest FROM retention_rules WHERE scope = '_default'"))
+            assertEquals("0", jdbc.scalar("SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name = 'last_seen_at'"))
             assertEquals("wal", jdbc.scalar("PRAGMA journal_mode"))
         }
     }

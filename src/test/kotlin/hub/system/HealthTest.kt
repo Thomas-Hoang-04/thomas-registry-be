@@ -16,24 +16,31 @@ import kotlin.test.assertEquals
 private const val HUB_ORIGIN = "https://hub.example.com"
 
 class HealthTest {
-    private fun health(registryStatus: HttpStatusCode) =
-        testApplication {
-            val registry =
-                RegistryClient(
-                    registryHttp(MockEngine { respond("{}", registryStatus) }, "0.2.0"),
-                    "http://registry:5000",
-                    "hub-bot",
-                    "bot-password",
+    private fun health(
+        registryStatus: HttpStatusCode,
+        lastSyncAt: String? = null,
+    ) = testApplication {
+        val registry =
+            RegistryClient(
+                registryHttp(MockEngine { respond("{}", registryStatus) }, "0.2.0"),
+                "http://registry:5000",
+                "hub-bot",
+                "bot-password",
+            )
+        application {
+            plugins(HUB_ORIGIN)
+            routing {
+                systemRoutes(
+                    SystemService(registry) { lastSyncAt },
                 )
-            application {
-                plugins(HUB_ORIGIN)
-                routing { systemRoutes(SystemService(registry)) }
             }
-            val response = client.get("/api/system/health")
-            assertEquals(HttpStatusCode.OK, response.status)
-            val state = if (registryStatus == HttpStatusCode.OK) "up" else "down"
-            assertEquals("""{"registry":"$state","lastSyncAt":null}""", response.bodyAsText())
         }
+        val response = client.get("/api/system/health")
+        assertEquals(HttpStatusCode.OK, response.status)
+        val state = if (registryStatus == HttpStatusCode.OK) "up" else "down"
+        val synced = lastSyncAt?.let { "\"$it\"" }
+        assertEquals("""{"registry":"$state","lastSyncAt":$synced}""", response.bodyAsText())
+    }
 
     @Test
     fun `registry answering 200 is up`() = health(HttpStatusCode.OK)
@@ -43,4 +50,7 @@ class HealthTest {
 
     @Test
     fun `registry refusing hub-bot is down`() = health(HttpStatusCode.Unauthorized)
+
+    @Test
+    fun `carries the time of the last full sync`() = health(HttpStatusCode.OK, "2026-11-12T02:00:00Z")
 }

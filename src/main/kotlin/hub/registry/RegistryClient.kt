@@ -62,6 +62,11 @@ class RegistryClient(
         return json.decodeFromString<Manifest>(response.bodyAsText()).copy(mediaType = response.headers[HttpHeaders.ContentType]!!)
     }
 
+    suspend fun config(
+        repo: String,
+        digest: String,
+    ): ImageConfig = json.decodeFromString(send("/v2/$repo/blobs/$digest").bodyAsText())
+
     private suspend fun paged(
         first: String,
         items: (String) -> List<String>,

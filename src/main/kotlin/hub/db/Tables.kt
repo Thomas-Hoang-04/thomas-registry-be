@@ -1,3 +1,5 @@
+@file:Suppress("ExposedReference")
+
 package hub.db
 
 import org.jetbrains.exposed.v1.core.Table
@@ -7,7 +9,6 @@ object Sessions : Table("sessions") {
     val username = text("username")
     val createdAt = text("created_at")
     val expiresAt = text("expires_at")
-    val lastSeenAt = text("last_seen_at")
     val passwordAt = text("password_at").nullable()
 }
 
@@ -16,4 +17,44 @@ object Activity : Table("activity") {
     val origin = text("source")
     val action = text("action")
     val actor = text("actor").nullable()
+}
+
+object Tags : Table("tags") {
+    val repo = text("repo")
+    val tag = text("tag")
+    val digest = text("digest")
+    val firstSeenAt = text("first_seen_at")
+    val pushedAt = text("pushed_at").nullable()
+    val pushedBy = text("pushed_by").nullable()
+}
+
+object Images : Table("images") {
+    val digest = text("digest")
+    val mediaType = text("media_type")
+    val kind = text("kind")
+    val createdAt = text("created_at").nullable()
+}
+
+object RepoImages : Table("repo_images") {
+    val repo = text("repo")
+    val digest = text("digest")
+}
+
+object ImagePlatforms : Table("image_platforms") {
+    val indexDigest = text("index_digest")
+    val platformDigest = text("platform_digest")
+    val os = text("os").nullable()
+    val arch = text("arch").nullable()
+    val variant = text("variant").nullable()
+    val isAttestation = bool("is_attestation")
+}
+
+object ManifestBlobs : Table("manifest_blobs") {
+    val manifestDigest = text("manifest_digest")
+    val position = integer("position")
+    val blobDigest = text("blob_digest")
+    val role = text("role")
+    val mediaType = text("media_type")
+    val sizeBytes = long("size_bytes")
+    val command = text("command").nullable()
 }

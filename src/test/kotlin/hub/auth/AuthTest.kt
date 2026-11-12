@@ -1,5 +1,6 @@
 package hub.auth
 
+import hub.TestClock
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
@@ -28,11 +29,8 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.sql.Connection
-import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -42,22 +40,13 @@ private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
 private const val RIGHT = "Basic dGhvbWFzOnJpZ2h0"
 private val START = Instant.parse("2026-11-11T02:00:00Z")
 
-private class TestClock : Clock() {
-    var now = START
-
-    override fun instant() = now
-
-    override fun getZone() = ZoneOffset.UTC
-
-    override fun withZone(zone: ZoneId) = this
-}
-
 class AuthTest {
     @TempDir
     lateinit var dir: Path
 
-    private val clock = TestClock()
+    private val clock = TestClock(START)
     private lateinit var database: Database
+    private lateinit var service: AuthService
 
     private fun hub(test: suspend ApplicationTestBuilder.() -> Unit) =
         testApplication {
@@ -69,7 +58,7 @@ class AuthTest {
                     respond("{}", if (right) HttpStatusCode.OK else HttpStatusCode.Unauthorized)
                 }
             val registry = RegistryClient(registryHttp(engine, "0.2.0"), "http://registry:5000", "hub-bot", "bot-password")
-            val service = AuthService(Db(database), registry, setOf("thomas"), "registry.example.com", clock)
+            service = AuthService(Db(database), registry, setOf("thomas"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, service)
@@ -176,5 +165,17 @@ class AuthTest {
                 }
             assertEquals(HttpStatusCode.BadRequest, response.status)
             assertEquals("""{"code":"bad_request","message":"Bad request"}""", response.bodyAsText())
+        }
+
+    @Test
+    fun `prune deletes only the sessions that have ended`() =
+        hub {
+            client.login("right")
+            clock.now = START + Duration.ofHours(1)
+            client.login("right")
+            clock.now = START + Duration.ofHours(8)
+            service.prune()
+            assertEquals("1", count("SELECT COUNT(*) FROM sessions"))
+            assertEquals("1", count("SELECT COUNT(*) FROM sessions WHERE created_at = '2026-11-11T03:00:00Z'"))
         }
 }

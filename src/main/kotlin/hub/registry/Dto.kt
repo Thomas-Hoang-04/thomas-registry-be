@@ -1,5 +1,6 @@
 package hub.registry
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -37,3 +38,15 @@ data class Manifest(
 ) {
     val isIndex get() = mediaType == MediaTypes.OCI_INDEX || mediaType == MediaTypes.DOCKER_LIST
 }
+
+@Serializable
+data class History(
+    @SerialName("created_by") val createdBy: String? = null,
+    @SerialName("empty_layer") val emptyLayer: Boolean = false,
+)
+
+@Serializable
+data class ImageConfig(
+    val created: String? = null,
+    val history: List<History> = emptyList(),
+)

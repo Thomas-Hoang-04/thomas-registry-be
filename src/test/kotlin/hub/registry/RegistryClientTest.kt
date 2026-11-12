@@ -113,4 +113,21 @@ class RegistryClientTest {
             assertFailsWith<RegistryUnavailable> { client { respond("", HttpStatusCode.BadGateway) }.digestOf("team/app", "1.4.2") }
             assertFailsWith<RegistryUnavailable> { client { throw IOException("Connection refused") }.repositories() }
         }
+
+    @Test
+    fun `reads a config blob's created time and build commands`() =
+        runTest {
+            val registry =
+                client { request ->
+                    assertEquals("/v2/team/app/blobs/sha256:cccc", request.url.encodedPath)
+                    respond(
+                        """{"created":"2026-10-25T08:12:44Z","config":{"Env":["A=1"]},"history":[
+                            {"created_by":"ADD rootfs.tar /"},{"created_by":"ENV A=1","empty_layer":true}]}""",
+                    )
+                }
+            val config = registry.config("team/app", "sha256:cccc")
+            assertEquals("2026-10-25T08:12:44Z", config.created)
+            assertEquals(listOf<String?>("ADD rootfs.tar /"), config.commands(1))
+            assertEquals(emptyList(), config.commands(2))
+        }
 }
