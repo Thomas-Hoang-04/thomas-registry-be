@@ -130,4 +130,17 @@ class SyncTest {
             assertEquals(false, sync.stale)
             assertEquals("2026-11-12T02:15:00Z", sync.lastSyncAt)
         }
+
+    @Test
+    fun `a repository sync indexes that repository and no other`() =
+        runTest {
+            sync.repo("team/tool")
+            assertEquals("team/tool 0.9.0", read("SELECT group_concat(repo || ' ' || tag) FROM tags"))
+            assertEquals("1", read("SELECT COUNT(*) FROM images"))
+            assertEquals(null, sync.lastSyncAt)
+            registry.tags.getValue("team/tool").clear()
+            sync.repo("team/tool")
+            assertEquals("0", read("SELECT COUNT(*) FROM tags"))
+            assertEquals("0", read("SELECT COUNT(*) FROM repo_images"))
+        }
 }

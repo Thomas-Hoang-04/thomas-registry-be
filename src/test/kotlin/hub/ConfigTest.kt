@@ -11,6 +11,7 @@ private val ENV =
         "REGISTRY_PUBLIC_HOST" to "registry.example.com",
         "REGISTRY_USER" to "hub-bot",
         "REGISTRY_PASSWORD" to "bot-password",
+        "BACKEND_SUBNET" to "172.28.0.0/24",
         "HTPASSWD_PATH" to "/auth/htpasswd",
         "DB_PATH" to "/data/hub.db",
         "GC_STATE_DIR" to "/gc",

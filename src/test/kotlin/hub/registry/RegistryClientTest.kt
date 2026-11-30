@@ -130,4 +130,12 @@ class RegistryClientTest {
             assertEquals(listOf<String?>("ADD rootfs.tar /"), config.commands(1))
             assertEquals(emptyList(), config.commands(2))
         }
+
+    @Test
+    fun `a refused hub-bot password is named`() =
+        runTest {
+            val registry = client { respond("""{"errors":[{"code":"UNAUTHORIZED"}]}""", HttpStatusCode.Unauthorized) }
+            val error = assertFailsWith<IllegalStateException> { registry.repositories() }
+            assertEquals("The registry refused hub-bot: check REGISTRY_PASSWORD", error.message)
+        }
 }

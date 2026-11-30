@@ -16,7 +16,14 @@ object Activity : Table("activity") {
     val at = text("at")
     val origin = text("source")
     val action = text("action")
+    val repo = text("repo").nullable()
+    val tag = text("tag").nullable()
+    val digest = text("digest").nullable()
     val actor = text("actor").nullable()
+    val userAgent = text("user_agent").nullable()
+    val sourceAddr = text("source_addr").nullable()
+    val method = text("method").nullable()
+    val unexpected = text("unexpected").nullable()
 }
 
 object Tags : Table("tags") {
@@ -26,6 +33,7 @@ object Tags : Table("tags") {
     val firstSeenAt = text("first_seen_at")
     val pushedAt = text("pushed_at").nullable()
     val pushedBy = text("pushed_by").nullable()
+    val pullCount = integer("pull_count")
 }
 
 object Images : Table("images") {
@@ -38,6 +46,7 @@ object Images : Table("images") {
 object RepoImages : Table("repo_images") {
     val repo = text("repo")
     val digest = text("digest")
+    val pullCount = integer("pull_count")
 }
 
 object ImagePlatforms : Table("image_platforms") {

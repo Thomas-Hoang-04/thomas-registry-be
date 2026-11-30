@@ -6,9 +6,17 @@ import hub.auth.authRoutes
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
+import hub.events.BotRules
+import hub.events.EventService
+import hub.events.PullCounter
+import hub.events.eventPlugins
+import hub.events.eventRoutes
 import hub.http.plugins
 import hub.registry.RegistryClient
+import hub.registry.hubAgent
 import hub.registry.registryHttp
+import hub.scanning.trivyVersion
+import hub.sync.IndexQueue
 import hub.sync.SyncService
 import hub.system.SystemService
 import hub.system.systemRoutes
@@ -21,6 +29,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 const val API_PORT = 8080
+const val EVENTS_PORT = 8081
 private val SYNC_EVERY = 15.minutes
 private val PRUNE_EVERY = 1.hours
 
@@ -59,9 +68,18 @@ fun main() {
 
     val system = SystemService(registry, sync::lastSyncAt)
 
-    val worker = workerScope()
-    worker.every(SYNC_EVERY) { sync.run() }
-    worker.every(PRUNE_EVERY) { auth.prune() }
+    val workers = workerScope()
+    val queue = IndexQueue(workers, sync::repo)
+    val rules = BotRules(conf.backendSubnet, hubAgent(version), "trivy/${trivyVersion()}")
+    val events = EventService(db, conf.registryUser, rules, PullCounter(db), queue)
+
+    workers.every(SYNC_EVERY) { queue.add(sync::run) }
+    workers.every(PRUNE_EVERY) { auth.prune() }
+
+    embeddedServer(Netty, EVENTS_PORT) {
+        eventPlugins(conf.eventsToken)
+        routing { eventRoutes(queue, events) }
+    }.start()
 
     embeddedServer(Netty, port = API_PORT) {
         plugins(conf.hubOrigin)

@@ -75,6 +75,7 @@ class RegistryClient(
         var path: String? = first
         while (path != null) {
             val response = send(path)
+            check(response.status != HttpStatusCode.Unauthorized) { "The registry refused $user: check REGISTRY_PASSWORD" }
             all += items(response.bodyAsText())
             path = NEXT.find(response.headers[HttpHeaders.Link].orEmpty())?.groupValues?.get(1)
         }

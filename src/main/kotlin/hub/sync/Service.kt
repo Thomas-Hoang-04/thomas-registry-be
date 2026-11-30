@@ -53,32 +53,49 @@ class SyncService(
         }
     }
 
+    suspend fun repo(repo: String) {
+        val tags = digests(repo)
+        val added = index(repo, tags, known(), now())
+        log.info("Synced $repo: ${tags.size} tags, $added new images")
+    }
+
     private suspend fun fullSync() {
-        val now = clock.instant().truncatedTo(ChronoUnit.SECONDS).toString()
-        val repos =
-            registry.repositories().associateWith { repo ->
-                registry.tags(repo).mapNotNull { tag -> registry.digestOf(repo, tag)?.let { tag to it } }.toMap()
-            }
-        val known = db.read { Images.select(Images.digest).map { it[Images.digest] } }.toMutableSet()
-        var added = 0
-        for ((repo, tags) in repos) {
-            for (digest in tags.values.distinct().filter(known::add)) {
-                val image = fetch(repo, digest)
-                val platforms =
-                    image.manifest.manifests
-                        .filter { known.add(it.digest) }
-                        .map { fetch(repo, it.digest) }
-                db.write { (platforms + image).forEach { store(it) } }
-                added++
-            }
-            db.write { replaceTags(repo, tags, now) }
-        }
+        val now = now()
+        val repos = registry.repositories().associateWith { digests(it) }
+        val known = known()
+        val added = repos.entries.sumOf { (repo, tags) -> index(repo, tags, known, now) }
         db.write {
             Tags.deleteWhere { Tags.repo notInList repos.keys }
             RepoImages.deleteWhere { RepoImages.repo notInList repos.keys }
         }
         lastSyncAt = now
         log.info("Full sync finished: ${repos.size} repositories, ${repos.values.sumOf { it.size }} tags, $added new images")
+    }
+
+    private fun now() = clock.instant().truncatedTo(ChronoUnit.SECONDS).toString()
+
+    private suspend fun known() = db.read { Images.select(Images.digest).map { it[Images.digest] } }.toMutableSet()
+
+    private suspend fun digests(repo: String): Map<String, String> =
+        registry.tags(repo).mapNotNull { tag -> registry.digestOf(repo, tag)?.let { tag to it } }.toMap()
+
+    private suspend fun index(
+        repo: String,
+        tags: Map<String, String>,
+        known: MutableSet<String>,
+        now: String,
+    ): Int {
+        val added = tags.values.distinct().filter(known::add)
+        for (digest in added) {
+            val image = fetch(repo, digest)
+            val platforms =
+                image.manifest.manifests
+                    .filter { known.add(it.digest) }
+                    .map { fetch(repo, it.digest) }
+            db.write { (platforms + image).forEach { store(it) } }
+        }
+        db.write { replaceTags(repo, tags, now) }
+        return added.size
     }
 
     private suspend fun fetch(
