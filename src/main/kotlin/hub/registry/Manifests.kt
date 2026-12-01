@@ -14,3 +14,14 @@ fun ImageConfig.commands(layers: Int): List<String?> =
         .map { it.createdBy }
         .takeIf { it.size == layers }
         .orEmpty()
+
+fun ContainerConfig.run() =
+    RunConfig(
+        entrypoint = entrypoint,
+        cmd = cmd,
+        user = user.ifEmpty { null },
+        workingDir = workingDir.ifEmpty { null },
+        ports = exposedPorts.keys.toList(),
+        env = env,
+        labels = labels,
+    )

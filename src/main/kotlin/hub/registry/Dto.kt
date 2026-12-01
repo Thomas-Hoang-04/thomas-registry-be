@@ -2,6 +2,7 @@ package hub.registry
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class Catalog(
@@ -46,7 +47,33 @@ data class History(
 )
 
 @Serializable
+data class ContainerConfig(
+    @SerialName("Entrypoint") val entrypoint: List<String>? = null,
+    @SerialName("Cmd") val cmd: List<String>? = null,
+    @SerialName("User") val user: String = "",
+    @SerialName("WorkingDir") val workingDir: String = "",
+    @SerialName("ExposedPorts") val exposedPorts: Map<String, JsonObject> = emptyMap(),
+    @SerialName("Env") val env: List<String> = emptyList(),
+    @SerialName("Labels") val labels: Map<String, String> = emptyMap(),
+)
+
+@Serializable
 data class ImageConfig(
+    val os: String? = null,
+    val architecture: String? = null,
+    val variant: String? = null,
     val created: String? = null,
     val history: List<History> = emptyList(),
+    val config: ContainerConfig = ContainerConfig(),
+)
+
+@Serializable
+data class RunConfig(
+    val entrypoint: List<String>?,
+    val cmd: List<String>?,
+    val user: String?,
+    val workingDir: String?,
+    val ports: List<String>,
+    val env: List<String>,
+    val labels: Map<String, String>,
 )

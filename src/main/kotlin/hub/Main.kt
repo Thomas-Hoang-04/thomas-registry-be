@@ -3,6 +3,8 @@ package hub
 import hub.auth.AuthService
 import hub.auth.authPlugins
 import hub.auth.authRoutes
+import hub.catalog.CatalogService
+import hub.catalog.catalogRoutes
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
@@ -68,6 +70,8 @@ fun main() {
 
     val system = SystemService(registry, sync::lastSyncAt)
 
+    val catalog = CatalogService(db, sync::stale)
+
     val workers = workerScope()
     val queue = IndexQueue(workers, sync::repo)
     val rules = BotRules(conf.backendSubnet, hubAgent(version), "trivy/${trivyVersion()}")
@@ -87,6 +91,7 @@ fun main() {
         routing {
             authRoutes(auth)
             systemRoutes(system)
+            catalogRoutes(catalog)
         }
     }.start(wait = true)
 }

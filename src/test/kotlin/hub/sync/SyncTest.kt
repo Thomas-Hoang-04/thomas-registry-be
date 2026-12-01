@@ -22,6 +22,10 @@ import kotlin.test.assertEquals
 
 private val START = Instant.parse("2026-11-12T02:00:00Z")
 
+private const val RUN_CONFIG =
+    """{"entrypoint":["/app/server"],"cmd":["--port","8080"],"user":"app","workingDir":"/app","ports":["8080/tcp"],""" +
+        """"env":["PATH=/usr/local/bin:/usr/bin","APP_HOME=/app"],"labels":{"org.opencontainers.image.source":"https://github.com/thomas/app"}}"""
+
 class SyncTest {
     @TempDir
     lateinit var dir: Path
@@ -142,5 +146,14 @@ class SyncTest {
             sync.repo("team/tool")
             assertEquals("0", read("SELECT COUNT(*) FROM tags"))
             assertEquals("0", read("SELECT COUNT(*) FROM repo_images"))
+        }
+
+    @Test
+    fun `an image keeps its platform, start command, user, folder, ports, environment and labels`() =
+        runTest {
+            sync.run()
+            assertEquals("linux arm64", read("SELECT os || ' ' || arch FROM images WHERE digest = '$SINGLE' AND variant IS NULL"))
+            assertEquals(RUN_CONFIG, read("SELECT config FROM images WHERE digest = '$ARM64'"))
+            assertEquals("3", read("SELECT COUNT(*) FROM images WHERE config IS NULL"))
         }
 }

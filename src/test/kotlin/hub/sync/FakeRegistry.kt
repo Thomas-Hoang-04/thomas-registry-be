@@ -45,7 +45,11 @@ private val index =
     )}]}"""
 
 private const val IMAGE_CONFIG =
-    """{"architecture":"arm64","os":"linux","created":"2026-10-25T08:12:44.123456789Z","history":[
+    """{"architecture":"arm64","os":"linux","created":"2026-10-25T08:12:44.123456789Z",
+    "config":{"User":"app","WorkingDir":"/app","Entrypoint":["/app/server"],"Cmd":["--port","8080"],
+        "ExposedPorts":{"8080/tcp":{}},"Env":["PATH=/usr/local/bin:/usr/bin","APP_HOME=/app"],
+        "Labels":{"org.opencontainers.image.source":"https://github.com/thomas/app"}},
+    "history":[
     {"created_by":"ADD alpine-minirootfs.tar.gz /"},
     {"created_by":"ENV APP_HOME=/app","empty_layer":true},
     {"created_by":"COPY /build/app /app"}]}"""

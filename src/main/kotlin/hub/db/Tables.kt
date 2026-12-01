@@ -41,6 +41,10 @@ object Images : Table("images") {
     val mediaType = text("media_type")
     val kind = text("kind")
     val createdAt = text("created_at").nullable()
+    val os = text("os").nullable()
+    val arch = text("arch").nullable()
+    val variant = text("variant").nullable()
+    val config = text("config").nullable()
 }
 
 object RepoImages : Table("repo_images") {

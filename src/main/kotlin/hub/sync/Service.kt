@@ -11,6 +11,8 @@ import hub.registry.RegistryUnavailable
 import hub.registry.commands
 import hub.registry.isAttestation
 import hub.registry.kind
+import hub.registry.run
+import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -113,6 +115,10 @@ class SyncService(
             it[mediaType] = image.manifest.mediaType
             it[kind] = image.manifest.kind
             it[createdAt] = image.config?.created?.let { created -> Instant.parse(created).truncatedTo(ChronoUnit.SECONDS).toString() }
+            it[os] = image.config?.os
+            it[arch] = image.config?.architecture
+            it[variant] = image.config?.variant
+            it[config] = image.config?.let { found -> Json.encodeToString(found.config.run()) }
         }
         for (platform in image.manifest.manifests) {
             ImagePlatforms.insert {

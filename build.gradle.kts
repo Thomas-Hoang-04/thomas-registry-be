@@ -40,6 +40,7 @@ dependencies {
     testImplementation(ktorLibs.server.testHost)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.testcontainers.junit.jupiter)
     testRuntimeOnly(libs.junit.launcher)
 }
 
