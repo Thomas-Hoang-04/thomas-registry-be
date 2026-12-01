@@ -53,7 +53,7 @@ class LiveRegistryTest {
 
     private lateinit var database: Database
 
-    private fun read(sql: String): String? = transaction(database) { (connection.connection as Connection).scalar(sql) }
+    private fun read(sql: String): String = transaction(database) { (connection.connection as Connection).scalar(sql) }
 
     private suspend fun until(
         sql: String,
@@ -108,7 +108,7 @@ class LiveRegistryTest {
                 assertEquals("thomas", read("SELECT pushed_by FROM repo_images WHERE repo = '$REPO' AND digest = '$index'"))
                 assertEquals("1", read("SELECT COUNT(*) FROM image_platforms WHERE index_digest = '$index' AND is_attestation = 1"))
                 assertEquals("1.0 PUT", read("SELECT group_concat(tag || ' ' || method) FROM activity WHERE action = 'push'"))
-                val arm64 = read("SELECT platform_digest FROM image_platforms WHERE arch = 'arm64'")!!
+                val arm64 = read("SELECT platform_digest FROM image_platforms WHERE arch = 'arm64'")
                 assertEquals("""["8080/tcp"]""", read("SELECT json_extract(config, '$.ports') FROM images WHERE digest = '$arm64'"))
 
                 docker.pull(REPO, "1.0", index, arm64)

@@ -41,6 +41,9 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.testcontainers.junit.jupiter)
+    constraints {
+        testImplementation(libs.commons.codec)
+    }
     testRuntimeOnly(libs.junit.launcher)
 }
 

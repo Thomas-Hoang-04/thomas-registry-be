@@ -1,11 +1,12 @@
 [versions]
 kotlin = "2.4.21"
-logback = "1.6.3"
+logback = "1.6.6"
 exposed = "1.6.0"
 sqlite = "3.53.4.0"
 junit = "5.14.4"
 kotlinter = "5.7.0"
 testcontainers = "2.0.5"
+commons-codec = "1.23.0"
 
 [libraries]
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
@@ -17,6 +18,7 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
+commons-codec = { module = "commons-codec:commons-codec", version.ref = "commons-codec" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
