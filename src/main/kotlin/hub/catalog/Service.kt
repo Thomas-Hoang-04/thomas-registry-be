@@ -56,7 +56,13 @@ class CatalogService(
 
 private fun badRequest(): Nothing = throw ApiException(HttpStatusCode.BadRequest, "bad_request", "Bad request")
 
-private fun notFound(): Nothing = throw ApiException(HttpStatusCode.NotFound, "not_found", "Not found")
+internal fun canDeleteImage(
+    user: User,
+    owner: String?,
+    others: Int,
+) = user.admin || (owner == user.name && others == 0)
+
+internal fun notFound(): Nothing = throw ApiException(HttpStatusCode.NotFound, "not_found", "Not found")
 
 private fun platform(rs: ResultSet) = Platform(rs.getString("os"), rs.getString("arch"), rs.getString("variant"))
 
@@ -90,6 +96,6 @@ private fun tag(
         approximate = rs.getBoolean("approximate"),
         vulns = if (image) NOT_CHECKED else null,
         canRemoveTag = user.admin || pushedBy == user.name,
-        canDeleteImage = user.admin || (rs.getString("image_owner") == user.name && rs.getInt("others") == 0),
+        canDeleteImage = canDeleteImage(user, rs.getString("image_owner"), rs.getInt("others")),
     )
 }

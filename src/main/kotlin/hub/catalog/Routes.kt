@@ -32,4 +32,21 @@ fun Route.catalogRoutes(service: CatalogService) {
     }
 }
 
+fun Route.imageRoutes(service: ImageService) {
+    authenticate(SESSION) {
+        get("/api/images/{name...}") {
+            val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotEmpty() } ?: throw BadRequestException("Missing ref")
+            call.respond(service.image(call.parameters.getAll("name")!!.joinToString("/"), ref, call.principal<User>()!!))
+        }
+    }
+}
+
+fun Route.overviewRoutes(service: OverviewService) {
+    authenticate(SESSION) {
+        get("/api/overview") {
+            call.respond(service.overview())
+        }
+    }
+}
+
 private fun Parameters.int(name: String) = get(name)?.let { it.toIntOrNull() ?: throw BadRequestException("Bad $name") }

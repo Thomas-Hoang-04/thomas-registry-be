@@ -4,7 +4,11 @@ import hub.auth.AuthService
 import hub.auth.authPlugins
 import hub.auth.authRoutes
 import hub.catalog.CatalogService
+import hub.catalog.ImageService
+import hub.catalog.OverviewService
 import hub.catalog.catalogRoutes
+import hub.catalog.imageRoutes
+import hub.catalog.overviewRoutes
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
@@ -27,6 +31,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.routing.routing
 import java.time.Clock
+import kotlin.io.path.Path
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -72,6 +77,15 @@ fun main() {
 
     val catalog = CatalogService(db, sync::stale)
 
+    val images = ImageService(db, sync::stale)
+    val overview =
+        OverviewService(
+            db,
+            Path(conf.registryDataDir),
+            sync::lastSyncAt,
+            sync::stale
+        )
+
     val workers = workerScope()
     val queue = IndexQueue(workers, sync::repo)
     val rules = BotRules(conf.backendSubnet, hubAgent(version), "trivy/${trivyVersion()}")
@@ -92,6 +106,8 @@ fun main() {
             authRoutes(auth)
             systemRoutes(system)
             catalogRoutes(catalog)
+            imageRoutes(images)
+            overviewRoutes(overview)
         }
     }.start(wait = true)
 }
