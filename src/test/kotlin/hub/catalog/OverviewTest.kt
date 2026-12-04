@@ -104,9 +104,10 @@ class OverviewTest {
             val body = client.read("/api/overview", thomas).bodyAsText()
             contract("overview", body)
             val overview = Json.decodeFromString<Overview>(body)
-            val store = withContext(Dispatchers.IO) {
-                Files.getFileStore(dir)
-            }
+            val store =
+                withContext(Dispatchers.IO) {
+                    Files.getFileStore(dir)
+                }
             assertEquals("2 4 2 17311505", "${overview.repositories} ${overview.tags} ${overview.images} ${overview.storedBytes}")
             assertEquals(store.totalSpace, overview.diskTotalBytes)
             assertTrue(overview.diskFreeBytes in 1..overview.diskTotalBytes)

@@ -83,7 +83,7 @@ fun main() {
             db,
             Path(conf.registryDataDir),
             sync::lastSyncAt,
-            sync::stale
+            sync::stale,
         )
 
     val workers = workerScope()

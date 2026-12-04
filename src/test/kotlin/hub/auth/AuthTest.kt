@@ -1,6 +1,7 @@
 package hub.auth
 
 import hub.TestClock
+import hub.contract
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
@@ -122,8 +123,9 @@ class AuthTest {
     fun `me answers for a session and 401 without one`() =
         hub {
             val cookie = client.login("right").cookie()
-            val me = client.get("/api/auth/me") { header(HttpHeaders.Cookie, cookie) }
-            assertEquals("""{"username":"thomas","admin":true,"passkeyCount":0,"registryHost":"registry.example.com"}""", me.bodyAsText())
+            val me = client.get("/api/auth/me") { header(HttpHeaders.Cookie, cookie) }.bodyAsText()
+            contract("me", me)
+            assertEquals("""{"username":"thomas","admin":true,"passkeyCount":0,"registryHost":"registry.example.com"}""", me)
             val anonymous = client.get("/api/auth/me")
             assertEquals(HttpStatusCode.Unauthorized, anonymous.status)
             assertEquals("""{"code":"not_signed_in","message":"Sign in first"}""", anonymous.bodyAsText())

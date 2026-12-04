@@ -1,5 +1,6 @@
 package hub.system
 
+import hub.contract
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
@@ -39,7 +40,9 @@ class HealthTest {
         assertEquals(HttpStatusCode.OK, response.status)
         val state = if (registryStatus == HttpStatusCode.OK) "up" else "down"
         val synced = lastSyncAt?.let { "\"$it\"" }
-        assertEquals("""{"registry":"$state","lastSyncAt":$synced}""", response.bodyAsText())
+        val body = response.bodyAsText()
+        lastSyncAt?.let { contract("health", body) }
+        assertEquals("""{"registry":"$state","lastSyncAt":$synced}""", body)
     }
 
     @Test

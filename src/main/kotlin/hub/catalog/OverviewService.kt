@@ -18,9 +18,10 @@ class OverviewService(
     private val stale: () -> Boolean,
 ) {
     suspend fun overview(): Overview {
-        val store = withContext(Dispatchers.IO) {
-            Files.getFileStore(registryDataDir)
-        }
+        val store =
+            withContext(Dispatchers.IO) {
+                Files.getFileStore(registryDataDir)
+            }
         return db.read {
             val recent = rows(RECENT_PUSHES, RECENT_LIMIT, map = ::recentPush)
             val sizes = rows("$REPOS ORDER BY size_bytes DESC, name LIMIT ?", TOP_REPOS, map = ::repoSize)

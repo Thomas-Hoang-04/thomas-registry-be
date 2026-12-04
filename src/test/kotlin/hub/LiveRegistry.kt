@@ -12,7 +12,7 @@ const val EVENTS_TOKEN = "events-token"
 private const val IMAGE = "registry:3"
 private const val HTPASSWD =
     $$"thomas:$2y$10$27j4o/mFg8PO6OJCxm7Th.UtgUPVyrQfkvSP3rQ/AviM/43v5YVTa\n" +
-            $$"hub-bot:$2y$10$J1mEW750qWhcb6RIOdrIZuX2JrW2qwMx7ZFqlfELfZ9ouq9j8px5q\n"
+        $$"hub-bot:$2y$10$J1mEW750qWhcb6RIOdrIZuX2JrW2qwMx7ZFqlfELfZ9ouq9j8px5q\n"
 
 private fun config(eventsPort: Int) =
     """
