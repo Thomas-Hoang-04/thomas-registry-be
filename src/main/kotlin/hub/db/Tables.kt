@@ -20,10 +20,17 @@ object Activity : Table("activity") {
     val tag = text("tag").nullable()
     val digest = text("digest").nullable()
     val actor = text("actor").nullable()
+    val target = text("target").nullable()
     val userAgent = text("user_agent").nullable()
     val sourceAddr = text("source_addr").nullable()
     val method = text("method").nullable()
     val unexpected = text("unexpected").nullable()
+}
+
+object Passkeys : Table("passkeys") {
+    @Suppress("unused")
+    val credentialId = text("credential_id")
+    val username = text("username")
 }
 
 object Tags : Table("tags") {

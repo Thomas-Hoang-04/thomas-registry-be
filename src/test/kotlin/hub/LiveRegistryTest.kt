@@ -1,6 +1,9 @@
 package hub
 
+import hub.accounts.AccountsService
+import hub.accounts.Htpasswd
 import hub.auth.AuthService
+import hub.auth.User
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
@@ -33,6 +36,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.io.TempDir
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.Testcontainers
+import org.testcontainers.utility.MountableFile
 import java.nio.file.Path
 import java.sql.Connection
 import java.time.Clock
@@ -44,6 +48,7 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val VERSION = "0.3.0"
 private const val REPO = "team/app"
+private const val HTPASSWD_PATH = "/etc/distribution/htpasswd"
 private val WAIT = 30.seconds
 private val POLL = 200.milliseconds
 
@@ -61,7 +66,7 @@ class LiveRegistryTest {
     ) = withTimeout(WAIT) { while (read(sql) != expected) delay(POLL) }
 
     @Test
-    fun `a real registry's events set owners, count one pull, and leave the hub's own reads out`() =
+    fun `a real registry's events set owners, count one pull, leave the hub's own reads out, and take an added account`() =
         runBlocking {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
@@ -126,6 +131,14 @@ class LiveRegistryTest {
                 docker.untag(REPO, "marker")
                 until("SELECT COUNT(*) FROM activity WHERE action = 'delete'", "1")
                 assertEquals("marker", read("SELECT tag FROM activity WHERE action = 'delete' AND digest IS NULL"))
+
+                val htpasswd = dir.resolve("htpasswd")
+                registry.copyFileFromContainer(HTPASSWD_PATH, htpasswd.toString())
+                val accounts = AccountsService(db, Htpasswd(htpasswd), emptySet(), "hub-bot", Clock.systemUTC())
+                val dan = accounts.add(User("thomas", true), "dan")
+                registry.copyFileToContainer(MountableFile.forHostPath(htpasswd), HTPASSWD_PATH)
+                auth.signIn(dan.username, dan.password)
+                assertEquals("1", read("SELECT COUNT(*) FROM activity WHERE action = 'sign_in' AND actor = 'dan'"))
             }
             server.stop()
             scope.cancel()

@@ -8,7 +8,7 @@ RUN ./gradlew --no-daemon buildFatJar
 
 # jlink copies the JVM of the platform it runs on, so this stage runs as arm64
 FROM eclipse-temurin:21-jdk-alpine AS jre
-RUN jlink --add-modules java.base,java.management,java.naming,java.sql,jdk.crypto.ec,jdk.jfr,jdk.unsupported \
+RUN jlink --add-modules java.base,java.management,java.naming,java.sql,java.logging,jdk.crypto.ec,jdk.jfr,jdk.unsupported \
     --strip-java-debug-attributes --no-man-pages --no-header-files --output /jre
 
 FROM alpine:3.22
