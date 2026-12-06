@@ -46,6 +46,7 @@ dependencies {
         testImplementation(libs.commons.codec)
     }
     testRuntimeOnly(libs.junit.launcher)
+    runtimeOnly(libs.jcl.over.slf4j)
 }
 
 tasks.test {

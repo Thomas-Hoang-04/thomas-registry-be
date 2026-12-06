@@ -8,6 +8,7 @@ kotlinter = "5.7.0"
 testcontainers = "2.0.5"
 commons-codec = "1.23.0"
 spring-security-crypto = "7.1.2"
+slf4j = "2.0.19"
 
 [libraries]
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
@@ -21,6 +22,7 @@ junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
 commons-codec = { module = "commons-codec:commons-codec", version.ref = "commons-codec" }
 spring-security-crypto = { module = "org.springframework.security:spring-security-crypto", version.ref = "spring-security-crypto" }
+jcl-over-slf4j = { module = "org.slf4j:jcl-over-slf4j", version.ref = "slf4j" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
