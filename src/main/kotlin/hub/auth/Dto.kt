@@ -25,3 +25,14 @@ data class User(
     val name: String,
     val admin: Boolean,
 )
+
+@Serializable
+data class PasswordConfirm(
+    val password: String,
+)
+
+@Serializable
+data class PasswordChange(
+    val currentPassword: String,
+    val newPassword: String,
+)

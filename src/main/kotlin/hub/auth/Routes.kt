@@ -36,3 +36,21 @@ fun Route.authRoutes(service: AuthService) {
         get("/api/auth/me") { call.respond(service.me(call.principal<User>()!!)) }
     }
 }
+
+fun Route.passwordRoutes(service: PasswordService) {
+    authenticate(SESSION) {
+        rateLimit(SIGN_IN) {
+            post("/api/auth/confirm") {
+                val password = call.receive<PasswordConfirm>().password
+                service.confirm(call.principal<User>()!!, call.sessions.get<SessionCookie>()!!.id, password)
+                call.respond(HttpStatusCode.NoContent)
+            }
+            post("/api/auth/password") {
+                val body = call.receive<PasswordChange>()
+                val session = call.sessions.get<SessionCookie>()!!.id
+                service.change(call.principal<User>()!!, session, body.currentPassword, body.newPassword)
+                call.respond(HttpStatusCode.NoContent)
+            }
+        }
+    }
+}

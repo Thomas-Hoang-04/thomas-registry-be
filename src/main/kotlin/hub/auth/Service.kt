@@ -13,7 +13,6 @@ import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.temporal.ChronoUnit
@@ -41,7 +40,7 @@ class AuthService(
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         db.write {
             Sessions.insert {
-                it[idHash] = hash(id)
+                it[idHash] = sessionHash(id)
                 it[Sessions.username] = username
                 it[createdAt] = now.toString()
                 it[expiresAt] = now.plus(SESSION_HOURS, ChronoUnit.HOURS).toString()
@@ -63,14 +62,14 @@ class AuthService(
             .read {
                 Sessions
                     .selectAll()
-                    .where { (Sessions.idHash eq hash(id)) and (Sessions.expiresAt greater now) }
+                    .where { (Sessions.idHash eq sessionHash(id)) and (Sessions.expiresAt greater now) }
                     .singleOrNull()
                     ?.get(Sessions.username)
             }?.let { User(it, it in admins) }
     }
 
     suspend fun signOut(id: String) {
-        db.write { Sessions.deleteWhere { idHash eq hash(id) } }
+        db.write { Sessions.deleteWhere { idHash eq sessionHash(id) } }
     }
 
     suspend fun prune() {
@@ -79,6 +78,4 @@ class AuthService(
     }
 
     fun me(user: User) = Me(user.name, user.admin, 0, registryHost)
-
-    private fun hash(id: String) = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).toHexString()
 }

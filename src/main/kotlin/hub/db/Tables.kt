@@ -10,6 +10,7 @@ object Sessions : Table("sessions") {
     val createdAt = text("created_at")
     val expiresAt = text("expires_at")
     val passwordAt = text("password_at").nullable()
+    val wrongPasswords = integer("wrong_passwords")
 }
 
 object Activity : Table("activity") {

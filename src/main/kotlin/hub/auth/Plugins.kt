@@ -5,6 +5,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.principal
 import io.ktor.server.auth.session
 import io.ktor.server.plugins.ratelimit.RateLimit
 import io.ktor.server.plugins.ratelimit.RateLimitName
@@ -44,7 +45,10 @@ fun Application.authPlugins(
     install(RateLimit) {
         register(SIGN_IN) {
             rateLimiter(limit = SIGN_IN_LIMIT, refillPeriod = SIGN_IN_WINDOW_SECONDS.seconds)
-            requestKey { call -> "${call.request.headers["X-Real-IP"]} ${call.receive<LoginRequest>().username}" }
+            requestKey { call ->
+                val username = call.principal<User>()?.name ?: call.receive<LoginRequest>().username
+                "${call.request.headers["X-Real-IP"]} $username"
+            }
         }
     }
 }
