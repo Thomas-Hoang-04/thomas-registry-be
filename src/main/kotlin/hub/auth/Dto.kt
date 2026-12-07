@@ -36,3 +36,23 @@ data class PasswordChange(
     val currentPassword: String,
     val newPassword: String,
 )
+
+@Serializable
+data class PasskeyAdded(
+    val id: String,
+    val nickname: String,
+)
+
+@Serializable
+data class Passkey(
+    val id: String,
+    val nickname: String,
+    val createdAt: String,
+    val lastUsedAt: String?,
+    val backedUp: Boolean,
+)
+
+@Serializable
+data class PasskeyName(
+    val nickname: String,
+)

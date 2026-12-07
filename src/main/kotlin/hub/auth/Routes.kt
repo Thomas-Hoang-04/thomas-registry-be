@@ -1,14 +1,18 @@
 package hub.auth
 
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.plugins.doublereceive.DoubleReceive
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.sessions.clear
@@ -49,6 +53,38 @@ fun Route.passwordRoutes(service: PasswordService) {
                 val body = call.receive<PasswordChange>()
                 val session = call.sessions.get<SessionCookie>()!!.id
                 service.change(call.principal<User>()!!, session, body.currentPassword, body.newPassword)
+                call.respond(HttpStatusCode.NoContent)
+            }
+        }
+    }
+}
+
+fun Route.passkeyRoutes(service: PasskeyService) {
+    route("/api/auth/passkey/login") {
+        post("/options") { call.respond(service.loginOptions()) }
+        post {
+            call.sessions.set(SessionCookie(service.signIn(call.receiveText())))
+            call.respond(HttpStatusCode.NoContent)
+        }
+    }
+    authenticate(SESSION) {
+        route("/api/auth/passkey/register") {
+            post("/options") {
+                call.respond(service.registerOptions(call.principal<User>()!!, call.sessions.get<SessionCookie>()!!.id))
+            }
+            post {
+                val userAgent = call.request.headers[HttpHeaders.UserAgent].orEmpty()
+                call.respond(HttpStatusCode.Created, service.register(call.principal<User>()!!, call.receiveText(), userAgent))
+            }
+        }
+        route("/api/auth/passkeys") {
+            get { call.respond(service.list(call.principal<User>()!!)) }
+            patch("/{id}") {
+                service.rename(call.principal<User>()!!, call.parameters["id"]!!, call.receive<PasskeyName>().nickname)
+                call.respond(HttpStatusCode.NoContent)
+            }
+            delete("/{id}") {
+                service.remove(call.principal<User>()!!, call.parameters["id"]!!)
                 call.respond(HttpStatusCode.NoContent)
             }
         }

@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.exposed.java.time)
     implementation(libs.sqlite.jdbc)
     implementation(libs.spring.security.crypto)
+    implementation(libs.webauthn.server.core)
 
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.client.mock)

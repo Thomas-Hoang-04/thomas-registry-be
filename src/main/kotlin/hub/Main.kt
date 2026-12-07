@@ -4,10 +4,14 @@ import hub.accounts.AccountsService
 import hub.accounts.Htpasswd
 import hub.accounts.accountRoutes
 import hub.auth.AuthService
+import hub.auth.PasskeyCredentials
+import hub.auth.PasskeyService
 import hub.auth.PasswordService
 import hub.auth.authPlugins
 import hub.auth.authRoutes
+import hub.auth.passkeyRoutes
 import hub.auth.passwordRoutes
+import hub.auth.relyingParty
 import hub.catalog.CatalogService
 import hub.catalog.ImageService
 import hub.catalog.OverviewService
@@ -94,14 +98,37 @@ fun main() {
     val htpasswd = Htpasswd(Path(conf.htpasswdPath))
     val accounts = AccountsService(db, htpasswd, conf.hubAdmins, conf.registryUser, clock)
     val pwds = PasswordService(db, registry, htpasswd, clock)
+    val passkeys =
+        PasskeyService(
+            db,
+            relyingParty(conf.hubOrigin, PasskeyCredentials(db)),
+            htpasswd,
+            auth,
+            clock,
+        )
 
     val workers = workerScope()
     val queue = IndexQueue(workers, sync::repo)
-    val rules = BotRules(conf.backendSubnet, hubAgent(version), "trivy/${trivyVersion()}")
-    val events = EventService(db, conf.registryUser, rules, PullCounter(db), queue)
+    val rules =
+        BotRules(
+            conf.backendSubnet,
+            hubAgent(version),
+            "trivy/${trivyVersion()}",
+        )
+    val events =
+        EventService(
+            db,
+            conf.registryUser,
+            rules,
+            PullCounter(db),
+            queue,
+        )
 
     workers.every(SYNC_EVERY) { queue.add(sync::run) }
-    workers.every(PRUNE_EVERY) { auth.prune() }
+    workers.every(PRUNE_EVERY) {
+        auth.prune()
+        passkeys.prune()
+    }
 
     embeddedServer(Netty, EVENTS_PORT) {
         eventPlugins(conf.eventsToken)
@@ -119,6 +146,7 @@ fun main() {
             overviewRoutes(overview)
             accountRoutes(accounts)
             passwordRoutes(pwds)
+            passkeyRoutes(passkeys)
         }
     }.start(wait = true)
 }

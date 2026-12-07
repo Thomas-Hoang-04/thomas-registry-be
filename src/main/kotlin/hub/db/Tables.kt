@@ -4,6 +4,8 @@ package hub.db
 
 import org.jetbrains.exposed.v1.core.Table
 
+private const val PUBLIC_KEY_BYTES = 2048
+
 object Sessions : Table("sessions") {
     val idHash = text("id_hash")
     val username = text("username")
@@ -32,6 +34,14 @@ object Passkeys : Table("passkeys") {
     @Suppress("unused")
     val credentialId = text("credential_id")
     val username = text("username")
+    val publicKey = binary("public_key", PUBLIC_KEY_BYTES)
+    val signCount = long("sign_count")
+    val transports = text("transports").nullable()
+    val aaguid = text("aaguid").nullable()
+    val backedUp = bool("backed_up")
+    val nickname = text("nickname")
+    val createdAt = text("created_at")
+    val lastUsedAt = text("last_used_at").nullable()
 }
 
 object Tags : Table("tags") {

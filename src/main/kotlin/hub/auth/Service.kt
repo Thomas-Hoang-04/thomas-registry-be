@@ -2,6 +2,7 @@ package hub.auth
 
 import hub.db.Activity
 import hub.db.Db
+import hub.db.Passkeys
 import hub.db.Sessions
 import hub.http.ApiException
 import hub.registry.RegistryClient
@@ -36,6 +37,13 @@ class AuthService(
         if (!registry.accepts(username, password)) {
             throw ApiException(HttpStatusCode.Unauthorized, "wrong_credentials", "Wrong username or password")
         }
+        return startSession(username, passwordEntered = true)
+    }
+
+    suspend fun startSession(
+        username: String,
+        passwordEntered: Boolean,
+    ): String {
         val id = ByteArray(ID_BYTES).also(random::nextBytes).toHexString()
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         db.write {
@@ -44,7 +52,7 @@ class AuthService(
                 it[Sessions.username] = username
                 it[createdAt] = now.toString()
                 it[expiresAt] = now.plus(SESSION_HOURS, ChronoUnit.HOURS).toString()
-                it[passwordAt] = now.toString()
+                it[passwordAt] = now.toString().takeIf { passwordEntered }
             }
             Activity.insert {
                 it[at] = now.toString()
@@ -77,5 +85,8 @@ class AuthService(
         db.write { Sessions.deleteWhere { expiresAt lessEq now } }
     }
 
-    fun me(user: User) = Me(user.name, user.admin, 0, registryHost)
+    suspend fun me(user: User): Me {
+        val passkeys = db.read { Passkeys.selectAll().where { Passkeys.username eq user.name }.count() }
+        return Me(user.name, user.admin, passkeys.toInt(), registryHost)
+    }
 }
