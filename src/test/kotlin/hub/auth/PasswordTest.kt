@@ -43,7 +43,7 @@ private const val HUB_ORIGIN = "https://hub.tom-box.stream"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
 private const val RIGHT = "Basic dGhvbWFzOnJpZ2h0"
-private const val HTPASSWD = "thomas:\$2y\$10\$old\nhub-bot:\$2y\$10\$bot\n"
+private const val HTPASSWD = $$"thomas:$2y$10$old\nhub-bot:$2y$10$bot\n"
 private const val NEW_PASSWORD = "correct-horse-battery"
 private const val HOME = "203.0.113.7"
 private const val ELSEWHERE = "198.51.100.9"
@@ -137,7 +137,7 @@ class PasswordTest {
             assertEquals(HttpStatusCode.NoContent, client.send("/api/auth/password", here, change("right", NEW_PASSWORD)).status)
             val lines = dir.resolve("htpasswd").readLines()
             assertEquals(true, BCryptPasswordEncoder().matches(NEW_PASSWORD, lines[0].substringAfter("thomas:")))
-            assertEquals("hub-bot:\$2y\$10\$bot", lines[1])
+            assertEquals($$"hub-bot:$2y$10$bot", lines[1])
             assertEquals(HttpStatusCode.OK, client.me(here))
             assertEquals(HttpStatusCode.Unauthorized, client.me(there))
             assertEquals("thomas thomas", sql("SELECT actor || ' ' || target FROM activity WHERE action = 'change_password'"))

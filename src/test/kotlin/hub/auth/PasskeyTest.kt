@@ -48,7 +48,7 @@ import kotlin.test.assertEquals
 private const val HUB_ORIGIN = "https://hub.example.com"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
-private const val HTPASSWD = "thomas:\$2y\$10\$a\nminh:\$2y\$10\$b\nhub-bot:\$2y\$10\$c\n"
+private const val HTPASSWD = $$"thomas:$2y$10$a\nminh:$2y$10$b\nhub-bot:$2y$10$c\n"
 private const val CHROME_ON_WINDOWS =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 private const val REGISTER_OPTIONS = "/api/auth/passkey/register/options"
@@ -177,7 +177,7 @@ class PasskeyTest {
             contract("passkeys", list)
             assertEquals(
                 """[{"id":"${key.id}","nickname":"Samsung Pass","createdAt":"2026-11-11T02:00:00Z",""" +
-                    """"lastUsedAt":"2026-11-11T02:01:00Z","backedUp":true}]""",
+                    """"lastUsedAt":"2026-11-11T02:01:00Z","backedUp":true,"provider":"Samsung Pass"}]""",
                 list,
             )
             assertEquals(PASSWORD_REQUIRED, client.send(HttpMethod.Post, REGISTER_OPTIONS, passkey).bodyAsText())
@@ -213,7 +213,7 @@ class PasskeyTest {
             assertEquals(HttpStatusCode.Unauthorized, replay.status)
             assertEquals(PASSKEY_FAILED, replay.bodyAsText())
 
-            dir.resolve("htpasswd").writeText("thomas:\$2y\$10\$a\nhub-bot:\$2y\$10\$c\n")
+            dir.resolve("htpasswd").writeText($$"thomas:$2y$10$a\nhub-bot:$2y$10$c\n")
             val removed = client.passkeySignIn(key, "minh")
             assertEquals(HttpStatusCode.Unauthorized, removed.status)
             assertEquals(PASSKEY_FAILED, removed.bodyAsText())

@@ -10,6 +10,11 @@ private val PROVIDERS =
         "9ddd1817-af5a-4672-a2b9-3e3dd95000a9" to "Windows Hello",
         "6028b017-b1d4-4c02-b4b3-afcdafc96bb2" to "Windows Hello",
     )
+private val SHORT_NAMES =
+    mapOf(
+        "Google Password Manager" to "Google",
+        "iCloud Keychain" to "iCloud",
+    )
 private val BROWSERS =
     listOf(
         "Edg/" to "Edge",
@@ -28,6 +33,8 @@ private val SYSTEMS =
         "CrOS" to "ChromeOS",
         "Linux" to "Linux",
     )
+
+fun provider(aaguid: String?): String? = PROVIDERS[aaguid]?.let { SHORT_NAMES[it] ?: it }
 
 fun nickname(
     aaguid: String,

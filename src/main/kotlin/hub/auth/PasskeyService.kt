@@ -177,6 +177,7 @@ class PasskeyService(
                         it[Passkeys.createdAt],
                         it[Passkeys.lastUsedAt],
                         it[Passkeys.backedUp],
+                        provider(it[Passkeys.aaguid]),
                     )
                 }
         }

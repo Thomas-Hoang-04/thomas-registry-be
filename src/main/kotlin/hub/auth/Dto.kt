@@ -50,6 +50,7 @@ data class Passkey(
     val createdAt: String,
     val lastUsedAt: String?,
     val backedUp: Boolean,
+    val provider: String?,
 )
 
 @Serializable
