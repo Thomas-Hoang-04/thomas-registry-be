@@ -21,6 +21,8 @@ import hub.catalog.overviewRoutes
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
+import hub.deletion.DeletionService
+import hub.deletion.deletionRoutes
 import hub.events.BotRules
 import hub.events.EventService
 import hub.events.PullCounter
@@ -86,6 +88,8 @@ fun main() {
 
     val catalog = CatalogService(db, sync::stale)
 
+    val deletion = DeletionService(db, registry, clock)
+
     val images = ImageService(db, sync::stale)
     val overview =
         OverviewService(
@@ -147,6 +151,7 @@ fun main() {
             accountRoutes(accounts)
             passwordRoutes(pwds)
             passkeyRoutes(passkeys)
+            deletionRoutes(deletion)
         }
     }.start(wait = true)
 }

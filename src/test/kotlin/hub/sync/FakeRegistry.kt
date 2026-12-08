@@ -98,6 +98,12 @@ class FakeRegistry {
                     }
                 }
 
+                request.method == HttpMethod.Delete -> {
+                    val repoTags = tags.getValue(repo)
+                    val removed = repoTags.keys.removeAll(repoTags.filterValues { it == name }.keys + name)
+                    respond("", if (removed) HttpStatusCode.Accepted else HttpStatusCode.NotFound)
+                }
+
                 else -> {
                     fetched += name
                     val type = if (name == INDEX) MediaTypes.OCI_INDEX else MediaTypes.OCI_MANIFEST

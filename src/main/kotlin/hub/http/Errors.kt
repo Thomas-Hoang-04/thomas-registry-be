@@ -16,16 +16,30 @@ data class ApiError(
     val message: String,
 )
 
+@Serializable
+data class TagsChangedError(
+    val code: String,
+    val message: String,
+    val tags: List<String>,
+)
+
 open class ApiException(
     val status: HttpStatusCode,
     val code: String,
     override val message: String,
 ) : Exception(message)
 
+class TagsChanged(
+    val tags: List<String>,
+) : ApiException(HttpStatusCode.Conflict, "tags_changed", "The tags on this image changed")
+
 fun Application.errors() {
     install(StatusPages) {
         exception<ApiException> { call, e ->
             call.respond(e.status, ApiError(e.code, e.message))
+        }
+        exception<TagsChanged> { call, e ->
+            call.respond(e.status, TagsChangedError(e.code, e.message, e.tags))
         }
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Bad request"))

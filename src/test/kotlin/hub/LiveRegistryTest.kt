@@ -8,6 +8,7 @@ import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
+import hub.deletion.DeletionService
 import hub.events.BotRules
 import hub.events.EventService
 import hub.events.PullCounter
@@ -15,6 +16,7 @@ import hub.events.TRIVY_AGENT
 import hub.events.eventPlugins
 import hub.events.eventRoutes
 import hub.http.ApiException
+import hub.http.TagsChanged
 import hub.registry.RegistryClient
 import hub.registry.hubAgent
 import hub.registry.registryHttp
@@ -139,6 +141,27 @@ class LiveRegistryTest {
                 registry.copyFileToContainer(MountableFile.forHostPath(htpasswd), HTPASSWD_PATH)
                 auth.signIn(dan.username, dan.password)
                 assertEquals("1", read("SELECT COUNT(*) FROM activity WHERE action = 'sign_in' AND actor = 'dan'"))
+
+                val deletion = DeletionService(db, client, Clock.systemUTC())
+                val thomas = User("thomas", true)
+                until("SELECT COUNT(*) FROM tags WHERE tag = 'marker'", "0")
+                docker.tag(REPO, "2.0")
+                until("SELECT coalesce(max(pushed_by), '') FROM tags WHERE tag = '2.0'", "thomas")
+                val notOwner = assertFailsWith<ApiException> { deletion.removeTag(User("dan", false), REPO, "2.0") }
+                assertEquals("not_owner", notOwner.code)
+                val changed = assertFailsWith<TagsChanged> { deletion.deleteImage(thomas, REPO, index, setOf("1.0")) }
+                assertEquals(listOf("2.0", "1.0"), changed.tags)
+                deletion.removeTag(thomas, REPO, "2.0")
+                assertEquals(listOf("1.0"), client.tags(REPO))
+                deletion.deleteImage(thomas, REPO, index, setOf("1.0"))
+                assertEquals(null, client.digestOf(REPO, "1.0"))
+                assertEquals(
+                    "remove_tag delete_image",
+                    read(
+                        "SELECT group_concat(action, ' ') FROM " +
+                            "(SELECT action FROM activity WHERE action IN ('remove_tag', 'delete_image') ORDER BY id)",
+                    ),
+                )
             }
             server.stop()
             scope.cancel()

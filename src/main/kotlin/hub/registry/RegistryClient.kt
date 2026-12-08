@@ -67,6 +67,21 @@ class RegistryClient(
         digest: String,
     ): ImageConfig = json.decodeFromString(send("/v2/$repo/blobs/$digest").bodyAsText())
 
+    suspend fun untag(
+        repo: String,
+        tag: String,
+    ) = delete("/v2/$repo/manifests/$tag")
+
+    suspend fun deleteManifest(
+        repo: String,
+        digest: String,
+    ) = delete("/v2/$repo/manifests/$digest")
+
+    private suspend fun delete(path: String) {
+        val status = send(path) { method = HttpMethod.Delete }.status
+        check(status == HttpStatusCode.Accepted) { "The registry answered $status to DELETE $path" }
+    }
+
     private suspend fun paged(
         first: String,
         items: (String) -> List<String>,
