@@ -16,11 +16,12 @@ class OverviewService(
     private val registryDataDir: Path,
     private val lastSyncAt: () -> String?,
     private val stale: () -> Boolean,
+    private val gc: () -> GcStatus?,
 ) {
     suspend fun overview(): Overview {
-        val store =
+        val (store, lastGc) =
             withContext(Dispatchers.IO) {
-                Files.getFileStore(registryDataDir)
+                Files.getFileStore(registryDataDir) to gc()
             }
         return db.read {
             val recent = rows(RECENT_PUSHES, RECENT_LIMIT, map = ::recentPush)
@@ -34,7 +35,7 @@ class OverviewService(
                     diskTotalBytes = store.totalSpace,
                     diskFreeBytes = store.usableSpace,
                     recentPushes = recent,
-                    gc = null,
+                    gc = lastGc,
                     needsAttention = emptyList(),
                     repoSizes = sizes,
                     lastSyncAt = lastSyncAt(),

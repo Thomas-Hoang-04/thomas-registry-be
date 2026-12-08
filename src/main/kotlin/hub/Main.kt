@@ -23,9 +23,11 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.deletion.DeletionService
 import hub.deletion.deletionRoutes
+import hub.events.ActivityService
 import hub.events.BotRules
 import hub.events.EventService
 import hub.events.PullCounter
+import hub.events.activityRoutes
 import hub.events.eventPlugins
 import hub.events.eventRoutes
 import hub.http.plugins
@@ -35,7 +37,10 @@ import hub.registry.registryHttp
 import hub.scanning.trivyVersion
 import hub.sync.IndexQueue
 import hub.sync.SyncService
+import hub.system.ManualSync
 import hub.system.SystemService
+import hub.system.lastGc
+import hub.system.syncRoutes
 import hub.system.systemRoutes
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -90,6 +95,8 @@ fun main() {
 
     val deletion = DeletionService(db, registry, clock)
 
+    val activity = ActivityService(db)
+
     val images = ImageService(db, sync::stale)
     val overview =
         OverviewService(
@@ -97,7 +104,7 @@ fun main() {
             Path(conf.registryDataDir),
             sync::lastSyncAt,
             sync::stale,
-        )
+        ) { lastGc(Path(conf.gcStateDir)) }
 
     val htpasswd = Htpasswd(Path(conf.htpasswdPath))
     val accounts = AccountsService(db, htpasswd, conf.hubAdmins, conf.registryUser, clock)
@@ -133,6 +140,7 @@ fun main() {
         auth.prune()
         passkeys.prune()
     }
+    val manualSync = ManualSync(db, clock) { queue.add(sync::run) }
 
     embeddedServer(Netty, EVENTS_PORT) {
         eventPlugins(conf.eventsToken)
@@ -145,6 +153,7 @@ fun main() {
         routing {
             authRoutes(auth)
             systemRoutes(system)
+            syncRoutes(manualSync)
             catalogRoutes(catalog)
             imageRoutes(images)
             overviewRoutes(overview)
@@ -152,6 +161,7 @@ fun main() {
             passwordRoutes(pwds)
             passkeyRoutes(passkeys)
             deletionRoutes(deletion)
+            activityRoutes(activity)
         }
     }.start(wait = true)
 }

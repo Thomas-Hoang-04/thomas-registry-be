@@ -16,6 +16,7 @@ import hub.sync.FakeRegistry
 import hub.sync.INDEX
 import hub.sync.SINGLE
 import hub.sync.SyncService
+import hub.system.lastGc
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -40,6 +41,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
 import java.time.Instant
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -53,6 +56,9 @@ private const val OWNERS =
     UPDATE tags SET pushed_by = 'thomas', pushed_at = '2026-11-12T04:00:00Z' WHERE repo = 'team/app' AND tag = 'latest';
     UPDATE repo_images SET pushed_by = 'minh', pushed_at = '2026-11-12T03:00:00Z' WHERE repo = 'team/app' AND digest = '$INDEX';
     """
+private const val LAST_RUN =
+    """{"finishedAt":"2026-11-01T03:07:12+07:00","dryRun":0,"result":"ok",""" +
+        """"summary":"1203 blobs marked, 17 blobs and 2 manifests eligible for deletion","usedAfter":"1.6G","nextRun":"2026-12-06T03:07:00+07:00"}"""
 
 class OverviewTest {
     @TempDir
@@ -73,12 +79,14 @@ class OverviewTest {
             sync.run()
             write(OWNERS)
             val auth = AuthService(db, registry, setOf("thomas"), "registry.example.com", clock)
+            val gcDir = dir.resolve("gc").createDirectories()
+            gcDir.resolve("last-run.json").writeText(LAST_RUN)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)
                 routing {
                     authRoutes(auth)
-                    overviewRoutes(OverviewService(db, dir, sync::lastSyncAt, sync::stale))
+                    overviewRoutes(OverviewService(db, dir, sync::lastSyncAt, sync::stale) { lastGc(gcDir) })
                 }
             }
             test()
@@ -98,7 +106,7 @@ class OverviewTest {
     ): HttpResponse = get(path) { header(HttpHeaders.Cookie, cookie) }
 
     @Test
-    fun `overview returns counts, disk space, recent pushes, repo sizes and placeholder phase fields`() =
+    fun `overview returns counts, disk space, recent pushes, repo sizes, the last sweep and an empty findings list`() =
         hub {
             val thomas = client.signIn("thomas")
             val body = client.read("/api/overview", thomas).bodyAsText()
@@ -111,7 +119,7 @@ class OverviewTest {
             assertEquals("2 4 2 17311505", "${overview.repositories} ${overview.tags} ${overview.images} ${overview.storedBytes}")
             assertEquals(store.totalSpace, overview.diskTotalBytes)
             assertTrue(overview.diskFreeBytes in 1..overview.diskTotalBytes)
-            assertEquals(null, overview.gc)
+            assertEquals(GcStatus("2026-11-01T03:07:12+07:00", false, "ok", 17, "2026-12-06T03:07:00+07:00"), overview.gc)
             assertEquals(emptyList(), overview.needsAttention)
             assertEquals("2026-11-12T02:00:00Z false", "${overview.lastSyncAt} ${overview.stale}")
             assertEquals(
