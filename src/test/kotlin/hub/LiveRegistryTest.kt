@@ -103,7 +103,7 @@ class LiveRegistryTest {
                 val base = "http://${registry.host}:${registry.getMappedPort(REGISTRY_PORT)}"
                 val client = RegistryClient(registryHttp(CIO.create(), VERSION), base, "hub-bot", BOT_PASSWORD)
                 sync = SyncService(db, client, Clock.systemUTC())
-                val auth = AuthService(db, client, emptySet(), "registry.example.com", Clock.systemUTC())
+                val auth = AuthService(db, client, emptySet(), setOf("hub-bot"), "registry.example.com", Clock.systemUTC())
                 val docker = LiveClient(base)
 
                 assertFailsWith<ApiException> { auth.signIn("thomas", "wrong-password") }

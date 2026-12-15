@@ -6,6 +6,8 @@ import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
+import hub.db.update
+import hub.http.ApiException
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
@@ -34,12 +36,14 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 private const val HUB_ORIGIN = "https://hub.example.com"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
 private const val RIGHT = "Basic dGhvbWFzOnJpZ2h0"
 private val START = Instant.parse("2026-11-11T02:00:00Z")
+private const val SYSTEM_ACCOUNT = """{"code":"system_account","message":"System accounts can't sign in to the hub"}"""
 
 class AuthTest {
     @TempDir
@@ -48,6 +52,7 @@ class AuthTest {
     private val clock = TestClock(START)
     private lateinit var database: Database
     private lateinit var service: AuthService
+    private var asked = 0
 
     private fun hub(test: suspend ApplicationTestBuilder.() -> Unit) =
         testApplication {
@@ -55,11 +60,12 @@ class AuthTest {
             Migrations.apply(database)
             val engine =
                 MockEngine { request ->
+                    asked++
                     val right = request.headers.getAll(HttpHeaders.Authorization) == listOf(RIGHT)
                     respond("{}", if (right) HttpStatusCode.OK else HttpStatusCode.Unauthorized)
                 }
             val registry = RegistryClient(registryHttp(engine, "0.2.0"), "http://registry:5000", "hub-bot", "bot-password")
-            service = AuthService(Db(database), registry, setOf("thomas"), "registry.example.com", clock)
+            service = AuthService(Db(database), registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, service)
@@ -71,6 +77,7 @@ class AuthTest {
     private suspend fun HttpClient.login(
         password: String,
         forwardedFor: String = "203.0.113.7",
+        username: String = "thomas",
     ): HttpResponse =
         post("/api/auth/login") {
             header(HttpHeaders.Origin, HUB_ORIGIN)
@@ -78,12 +85,14 @@ class AuthTest {
             header(HttpHeaders.XForwardedFor, forwardedFor)
             header("X-Real-IP", "203.0.113.7")
             contentType(ContentType.Application.Json)
-            setBody("""{"username":"thomas","password":"$password"}""")
+            setBody("""{"username":"$username","password":"$password"}""")
         }
 
     private fun HttpResponse.cookie() = headers[HttpHeaders.SetCookie]!!.substringBefore(";")
 
     private fun count(sql: String) = transaction(database) { (connection.connection as Connection).scalar(sql) }
+
+    private fun write(sql: String) = transaction(database) { (connection.connection as Connection).update(sql) }
 
     @Test
     fun `right password starts a session with a hardened cookie`() =
@@ -179,5 +188,29 @@ class AuthTest {
             service.prune()
             assertEquals("1", count("SELECT COUNT(*) FROM sessions"))
             assertEquals("1", count("SELECT COUNT(*) FROM sessions WHERE created_at = '2026-11-11T03:00:00Z'"))
+        }
+
+    @Test
+    fun `a system account is refused before the registry is asked, right password or wrong`() =
+        hub {
+            for (password in listOf("right", "wrong")) {
+                val response = client.login(password, username = "hub-bot")
+                assertEquals(HttpStatusCode.Forbidden, response.status)
+                assertEquals(SYSTEM_ACCOUNT, response.bodyAsText())
+            }
+            assertEquals(0, asked)
+            val passkey = assertFailsWith<ApiException> { service.startSession("hub-bot", passwordEntered = false) }
+            assertEquals("system_account", passkey.code)
+            assertEquals("0", count("SELECT COUNT(*) FROM sessions"))
+        }
+
+    @Test
+    fun `a session a system account already holds counts as none`() =
+        hub {
+            write(
+                "INSERT INTO sessions (id_hash, username, created_at, expires_at) " +
+                    "VALUES ('${sessionHash("old")}', 'hub-bot', '2026-11-11T01:00:00Z', '2026-11-11T09:00:00Z')",
+            )
+            assertEquals(null, service.user("old"))
         }
 }

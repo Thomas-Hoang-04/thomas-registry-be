@@ -25,6 +25,7 @@ class AuthService(
     private val db: Db,
     private val registry: RegistryClient,
     private val admins: Set<String>,
+    private val systemAccounts: Set<String>,
     private val registryHost: String,
     private val clock: Clock,
 ) {
@@ -34,6 +35,7 @@ class AuthService(
         username: String,
         password: String,
     ): String {
+        refuseSystem(username)
         if (!registry.accepts(username, password)) {
             throw ApiException(HttpStatusCode.Unauthorized, "wrong_credentials", "Wrong username or password")
         }
@@ -44,6 +46,7 @@ class AuthService(
         username: String,
         passwordEntered: Boolean,
     ): String {
+        refuseSystem(username)
         val id = ByteArray(ID_BYTES).also(random::nextBytes).toHexString()
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         db.write {
@@ -73,7 +76,8 @@ class AuthService(
                     .where { (Sessions.idHash eq sessionHash(id)) and (Sessions.expiresAt greater now) }
                     .singleOrNull()
                     ?.get(Sessions.username)
-            }?.let { User(it, it in admins) }
+            }?.takeIf { it !in systemAccounts }
+            ?.let { User(it, it in admins) }
     }
 
     suspend fun signOut(id: String) {
@@ -83,6 +87,12 @@ class AuthService(
     suspend fun prune() {
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS).toString()
         db.write { Sessions.deleteWhere { expiresAt lessEq now } }
+    }
+
+    private fun refuseSystem(username: String) {
+        if (username in systemAccounts) {
+            throw ApiException(HttpStatusCode.Forbidden, "system_account", "System accounts can't sign in to the hub")
+        }
     }
 
     suspend fun me(user: User): Me {

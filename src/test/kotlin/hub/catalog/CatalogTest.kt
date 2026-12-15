@@ -12,6 +12,8 @@ import hub.db.update
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.sync.AMD64
+import hub.sync.ARM64
 import hub.sync.FakeRegistry
 import hub.sync.INDEX
 import hub.sync.SyncService
@@ -70,7 +72,7 @@ class CatalogTest {
             val clock = TestClock(Instant.parse("2026-11-12T02:00:00Z"))
             SyncService(db, registry, clock).run()
             write(OWNERS)
-            val auth = AuthService(db, registry, setOf("thomas"), "registry.example.com", clock)
+            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)
@@ -103,7 +105,7 @@ class CatalogTest {
         cookie: String,
     ): String =
         Json.decodeFromString<RepoDetail>(read(path, cookie).bodyAsText()).tags.joinToString(", ") {
-            "${it.tag} ${it.canRemoveTag} ${it.canDeleteImage}"
+            "${it.tag} ${it.canRemoveTag} ${it.canDeleteImage} ${it.canCheck}"
         }
 
     private suspend fun HttpClient.read(
@@ -136,26 +138,32 @@ class CatalogTest {
             )
             assertEquals("latest,1.4.2,sha256-1111.sig", repo.tags.joinToString(",") { it.tag })
             val latest = repo.tags.first()
-            assertEquals("amd64,arm64", latest.platforms.joinToString(",") { it.arch })
+            assertEquals(
+                "amd64 $AMD64 3462301 none true, arm64 $ARM64 3462301 none true",
+                latest.platforms.joinToString(", ") { "${it.arch} ${it.digest} ${it.sizeBytes} ${it.vulns.status} ${it.canCheck}" },
+            )
+            assertEquals(true, latest.canCheck)
             assertEquals(10386903, latest.sizeBytes)
             assertEquals(Vulns("none", 0, 0), latest.vulns)
             val signature = repo.tags.last()
             assertEquals(
-                "artifact 0 true null",
-                "${signature.kind} ${signature.platforms.size} ${signature.approximate} ${signature.vulns}",
+                "artifact 0 true null false",
+                "${signature.kind} ${signature.platforms.size} ${signature.approximate} ${signature.vulns} ${signature.canCheck}",
             )
         }
 
     @Test
-    fun `a member removes the tags they pushed, and deletes an image only when every tag on it is theirs`() =
+    fun `a member removes the tags they pushed, deletes an image only when every tag on it is theirs, and checks the images they own`() =
         hub {
             write(
                 "UPDATE tags SET pushed_by = 'minh' WHERE repo = 'team/tool'; UPDATE repo_images SET pushed_by = 'minh' WHERE repo = 'team/tool'",
             )
             val minh = client.signIn("minh")
-            assertEquals("latest false false, 1.4.2 true false, sha256-1111.sig false false", client.flags("/api/repos/team/app", minh))
-            assertEquals("0.9.0 true true", client.flags("/api/repos/team/tool", minh))
-            assertEquals("0.9.0 true true", client.flags("/api/repos/team/tool", client.signIn("thomas")))
+            val app = "latest false false true, 1.4.2 true false true, sha256-1111.sig false false false"
+            assertEquals(app, client.flags("/api/repos/team/app", minh))
+            assertEquals("0.9.0 true true true", client.flags("/api/repos/team/tool", minh))
+            assertEquals("0.9.0 true true true", client.flags("/api/repos/team/tool", client.signIn("thomas")))
+            assertEquals("0.9.0 false false false", client.flags("/api/repos/team/tool", client.signIn("kim")))
         }
 
     @Test

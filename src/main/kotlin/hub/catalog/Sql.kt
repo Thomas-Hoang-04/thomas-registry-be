@@ -56,10 +56,22 @@ const val TAGS =
 
 const val PLATFORMS =
     """
-    SELECT p.index_digest AS root, p.os, p.arch, p.variant FROM image_platforms p
+    SELECT p.index_digest AS root, p.platform_digest AS digest, p.os, p.arch, p.variant,
+        coalesce((
+            SELECT SUM(size_bytes) FROM (
+                SELECT DISTINCT b.blob_digest, b.size_bytes FROM manifest_blobs b WHERE b.manifest_digest = p.platform_digest
+            )
+        ), 0) AS size_bytes
+    FROM image_platforms p
     WHERE p.is_attestation = 0 AND p.index_digest IN (SELECT digest FROM tags WHERE repo = ?)
     UNION ALL
-    SELECT i.digest, i.os, i.arch, i.variant FROM images i
+    SELECT i.digest, i.digest, i.os, i.arch, i.variant,
+        coalesce((
+            SELECT SUM(size_bytes) FROM (
+                SELECT DISTINCT b.blob_digest, b.size_bytes FROM manifest_blobs b WHERE b.manifest_digest = i.digest
+            )
+        ), 0) AS size_bytes
+    FROM images i
     WHERE i.os IS NOT NULL AND i.digest IN (SELECT digest FROM tags WHERE repo = ?)
     ORDER BY root, os, arch, variant
     """

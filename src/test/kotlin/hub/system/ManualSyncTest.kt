@@ -62,7 +62,7 @@ class ManualSyncTest {
             val db = Db(database)
             val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.6.0"), "http://registry:5000", "hub-bot", "bot-password")
             val clock = TestClock(Instant.parse("2026-11-12T07:00:00Z"))
-            val auth = AuthService(db, registry, setOf("thomas"), "registry.example.com", clock)
+            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             var started = 0
             application {
                 plugins(HUB_ORIGIN)

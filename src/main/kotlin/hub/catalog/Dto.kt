@@ -24,6 +24,10 @@ data class Platform(
     val os: String,
     val arch: String,
     val variant: String?,
+    val digest: String,
+    val sizeBytes: Long,
+    val vulns: Vulns,
+    val canCheck: Boolean,
 )
 
 @Serializable
@@ -48,6 +52,7 @@ data class TagRow(
     val vulns: Vulns?,
     val canRemoveTag: Boolean,
     val canDeleteImage: Boolean,
+    val canCheck: Boolean,
 )
 
 @Serializable

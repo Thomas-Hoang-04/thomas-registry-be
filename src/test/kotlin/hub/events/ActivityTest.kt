@@ -77,7 +77,7 @@ class ActivityTest {
             val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.6.0"), "http://registry:5000", "hub-bot", "bot-password")
             val clock = TestClock(Instant.parse("2026-11-12T07:00:00Z"))
             SyncService(db, registry, clock).run()
-            val auth = AuthService(db, registry, setOf("thomas"), "registry.example.com", clock)
+            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

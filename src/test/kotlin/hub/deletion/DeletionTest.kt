@@ -73,7 +73,7 @@ class DeletionTest {
             val clock = TestClock(Instant.parse("2026-11-12T05:00:00Z"))
             SyncService(db, client, clock).run()
             transaction(database) { (connection.connection as Connection).update(OWNERS) }
-            val auth = AuthService(db, client, setOf("thomas"), "registry.example.com", clock)
+            val auth = AuthService(db, client, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

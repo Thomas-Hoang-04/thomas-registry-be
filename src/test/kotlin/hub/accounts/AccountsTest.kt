@@ -84,7 +84,7 @@ class AccountsTest {
             val db = Db(database)
             val clock = TestClock(START)
             val registry = RegistryClient(registryHttp(engine, "0.5.0"), "http://registry:5000", "hub-bot", "bot-password")
-            val auth = AuthService(db, registry, setOf("thomas"), "registry.tom-box.stream", clock)
+            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.tom-box.stream", clock)
             val accounts = AccountsService(db, Htpasswd(htpasswd), setOf("thomas"), "hub-bot", clock)
             application {
                 plugins(HUB_ORIGIN)

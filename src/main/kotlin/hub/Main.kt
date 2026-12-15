@@ -31,6 +31,8 @@ import hub.events.activityRoutes
 import hub.events.eventPlugins
 import hub.events.eventRoutes
 import hub.http.plugins
+import hub.readme.ReadmeService
+import hub.readme.readmeRoutes
 import hub.registry.RegistryClient
 import hub.registry.hubAgent
 import hub.registry.registryHttp
@@ -83,6 +85,7 @@ fun main() {
             db,
             registry,
             conf.hubAdmins,
+            setOf(conf.registryUser),
             conf.registryPublicHost,
             Clock.systemUTC(),
         )
@@ -96,6 +99,8 @@ fun main() {
     val deletion = DeletionService(db, registry, clock)
 
     val activity = ActivityService(db)
+
+    val readme = ReadmeService(db, clock)
 
     val images = ImageService(db, sync::stale)
     val overview =
@@ -162,6 +167,7 @@ fun main() {
             passkeyRoutes(passkeys)
             deletionRoutes(deletion)
             activityRoutes(activity)
+            readmeRoutes(readme)
         }
     }.start(wait = true)
 }

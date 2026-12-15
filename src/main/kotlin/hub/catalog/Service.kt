@@ -64,7 +64,16 @@ internal fun canDeleteImage(
 
 internal fun notFound(): Nothing = throw ApiException(HttpStatusCode.NotFound, "not_found", "Not found")
 
-private fun platform(rs: ResultSet) = Platform(rs.getString("os"), rs.getString("arch"), rs.getString("variant"))
+private fun platform(rs: ResultSet) =
+    Platform(
+        rs.getString("os"),
+        rs.getString("arch"),
+        rs.getString("variant"),
+        rs.getString("digest"),
+        rs.getLong("size_bytes"),
+        NOT_CHECKED,
+        false,
+    )
 
 private fun repo(rs: ResultSet) =
     Repo(
@@ -83,11 +92,13 @@ private fun tag(
 ): TagRow {
     val image = rs.getString("kind") == "image"
     val pushedBy = rs.getString("pushed_by")
+    val owner = rs.getString("image_owner")
+    val canCheck = image && (user.admin || owner == user.name)
     return TagRow(
         tag = rs.getString("tag"),
         digest = rs.getString("digest"),
         kind = rs.getString("kind"),
-        platforms = platforms[rs.getString("digest")].orEmpty(),
+        platforms = platforms[rs.getString("digest")].orEmpty().map { it.copy(canCheck = canCheck) },
         sizeBytes = rs.getLong("size_bytes"),
         pullCount = rs.getInt("pull_count"),
         createdAt = rs.getString("created_at"),
@@ -96,6 +107,7 @@ private fun tag(
         approximate = rs.getBoolean("approximate"),
         vulns = if (image) NOT_CHECKED else null,
         canRemoveTag = user.admin || pushedBy == user.name,
-        canDeleteImage = canDeleteImage(user, rs.getString("image_owner"), rs.getInt("others")),
+        canDeleteImage = canDeleteImage(user, owner, rs.getInt("others")),
+        canCheck = canCheck,
     )
 }

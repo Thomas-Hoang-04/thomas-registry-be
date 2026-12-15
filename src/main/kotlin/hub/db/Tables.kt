@@ -89,3 +89,20 @@ object ManifestBlobs : Table("manifest_blobs") {
     val sizeBytes = long("size_bytes")
     val command = text("command").nullable()
 }
+
+object Readmes : Table("readmes") {
+    val repo = text("repo")
+    val markdown = text("markdown")
+    val updatedBy = text("updated_by")
+    val updatedAt = text("updated_at")
+}
+
+object ReadmeImages : Table("readme_images") {
+    val id = text("id")
+    val repo = text("repo")
+    val mediaType = text("media_type")
+    val bytes = binary("bytes")
+    val sizeBytes = integer("size_bytes")
+    val uploadedBy = text("uploaded_by")
+    val uploadedAt = text("uploaded_at")
+}

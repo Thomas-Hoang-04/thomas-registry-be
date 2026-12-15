@@ -68,7 +68,7 @@ class ImageTest {
             val clock = TestClock(Instant.parse("2026-11-12T02:00:00Z"))
             SyncService(db, registry, clock).run()
             write(OWNERS)
-            val auth = AuthService(db, registry, setOf("thomas"), "registry.example.com", clock)
+            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

@@ -78,7 +78,7 @@ class OverviewTest {
             val sync = SyncService(db, registry, clock)
             sync.run()
             write(OWNERS)
-            val auth = AuthService(db, registry, setOf("thomas"), "registry.example.com", clock)
+            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             val gcDir = dir.resolve("gc").createDirectories()
             gcDir.resolve("last-run.json").writeText(LAST_RUN)
             application {

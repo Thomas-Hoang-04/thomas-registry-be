@@ -70,7 +70,7 @@ class PasswordTest {
                 }
             val db = Db(database)
             val registry = RegistryClient(registryHttp(engine, "0.5.0"), "http://registry:5000", "hub-bot", "bot-password")
-            val auth = AuthService(db, registry, setOf("thomas"), "registry.tom-box.stream", clock)
+            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.tom-box.stream", clock)
             val passwords = PasswordService(db, registry, Htpasswd(htpasswd), clock)
             application {
                 plugins(HUB_ORIGIN)

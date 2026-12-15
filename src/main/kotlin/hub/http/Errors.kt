@@ -9,6 +9,7 @@ import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 
 @Serializable
 data class ApiError(
@@ -45,6 +46,9 @@ fun Application.errors() {
             call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Bad request"))
         }
         exception<ContentTransformationException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Bad request"))
+        }
+        exception<SerializationException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Bad request"))
         }
         exception<Throwable> { call, e ->
