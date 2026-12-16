@@ -134,7 +134,7 @@ class ActivityTest {
         }
 
     @Test
-    fun `the filters pick deletes, part of a name, or one repository`() =
+    fun `the filters pick deletes, part of a name, one repository, or one tag`() =
         hub {
             write(SEED)
             val thomas = client.signIn("thomas")
@@ -143,6 +143,10 @@ class ActivityTest {
             assertEquals(3, client.page("/api/activity?repo=team/app", thomas).items.size)
             assertEquals(0, client.page("/api/activity?repo=team", thomas).items.size)
             assertEquals(1, client.page("/api/activity?action=push&repo=team/app", thomas).items.size)
+            val tagged = "/api/activity?repo=team/app&tag="
+            assertEquals(listOf(null, "1.4.2"), client.page("${tagged}1.4.2", thomas).items.map { it.tag })
+            assertEquals(listOf("push"), client.page("${tagged}1.4.2&action=push", thomas).items.map { it.action })
+            assertEquals(listOf("1.0"), client.page("${tagged}1.0", thomas).items.map { it.tag })
             assertEquals(HttpStatusCode.BadRequest, client.read("/api/activity?action=sign_in", thomas).status)
         }
 

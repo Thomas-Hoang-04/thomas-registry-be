@@ -33,7 +33,16 @@ fun Route.activityRoutes(service: ActivityService) {
         get("/api/activity") {
             val query = call.request.queryParameters
             val user = call.principal<User>()!!
-            call.respond(service.page(user, query["q"].orEmpty(), query["repo"].orEmpty(), query["action"].orEmpty(), query["before"]))
+            val page =
+                service.page(
+                    user,
+                    query["q"].orEmpty(),
+                    query["repo"].orEmpty(),
+                    query["tag"].orEmpty(),
+                    query["action"].orEmpty(),
+                    query["before"],
+                )
+            call.respond(page)
         }
     }
 }

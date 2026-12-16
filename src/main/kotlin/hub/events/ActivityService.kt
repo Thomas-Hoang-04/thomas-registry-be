@@ -30,7 +30,9 @@ private const val ACTIVITY =
     """
 private const val PAGE =
     """
-    AND instr(lower(a.repo), lower(?)) > 0 AND (? = '' OR a.repo = ?) AND (a.at < ? OR (a.at = ? AND a.id < ?))
+    AND instr(lower(a.repo), lower(?)) > 0 AND (? = '' OR a.repo = ?)
+    AND (? = '' OR a.tag = ? OR (a.tag IS NULL AND a.digest = (SELECT t.digest FROM tags t WHERE t.repo = a.repo AND t.tag = ?)))
+    AND (a.at < ? OR (a.at = ? AND a.id < ?))
     ORDER BY a.at DESC, a.id DESC LIMIT ?
     """
 
@@ -41,12 +43,14 @@ class ActivityService(
         user: User,
         q: String,
         repo: String,
+        tag: String,
         action: String,
         before: String?,
     ): ActivityPage {
         val filter = FILTERS[action] ?: badRequest()
         val (at, id) = before?.let(::cursor) ?: (NEWEST_AT to Int.MAX_VALUE)
-        val rows = db.read { rows("$ACTIVITY WHERE $filter $PAGE", q, repo, repo, at, at, id, PAGE_SIZE + 1) { row(it, user.admin) } }
+        val params = arrayOf<Any>(q, repo, repo, tag, tag, tag, at, at, id, PAGE_SIZE + 1)
+        val rows = db.read { rows("$ACTIVITY WHERE $filter $PAGE", *params) { row(it, user.admin) } }
         val items = rows.take(PAGE_SIZE)
         return ActivityPage(items, if (rows.size > PAGE_SIZE) encode(items.last()) else null)
     }
