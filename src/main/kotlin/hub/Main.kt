@@ -30,6 +30,7 @@ import hub.events.PullCounter
 import hub.events.activityRoutes
 import hub.events.eventPlugins
 import hub.events.eventRoutes
+import hub.http.h2cConnector
 import hub.http.plugins
 import hub.readme.ReadmeService
 import hub.readme.readmeRoutes
@@ -152,7 +153,7 @@ fun main() {
         routing { eventRoutes(queue, events) }
     }.start()
 
-    embeddedServer(Netty, port = API_PORT) {
+    embeddedServer(Netty, configure = { h2cConnector(API_PORT) }) {
         plugins(conf.hubOrigin)
         authPlugins(conf.sessionSignKey, conf.sessionEncryptKey, auth)
         routing {

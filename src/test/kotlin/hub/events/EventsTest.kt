@@ -62,7 +62,8 @@ class EventsTest {
         digest: String = INDEX,
         addr: String = OUTSIDE,
         second: Int = 5,
-    ) = events.apply(event("pull", tag = tag, digest = digest, addr = addr, at = "2026-11-12T03:00:%02dZ".format(second)))
+        method: String = "GET",
+    ) = events.apply(event("pull", tag = tag, digest = digest, addr = addr, method = method, at = "2026-11-12T03:00:%02dZ".format(second)))
 
     @Test
     fun `a push sets the tag's owner each time, and the image's once in each repository`() =
@@ -111,6 +112,48 @@ class EventsTest {
             assertEquals("1.4.2 1, latest 0", read(TAG_PULLS))
             assertEquals("0", read(INDEX_PULLS))
             assertEquals("1", read("$PULLS AND tag = '1.4.2' AND digest = '$INDEX' AND actor = 'thomas' AND unexpected IS NULL"))
+            assertEquals("1", read(PULLS))
+        }
+
+    @Test
+    fun `a lookup of a tag or a digest counts nothing`() =
+        hub {
+            pull("1.4.2", method = "HEAD")
+            pull(second = 6, method = "HEAD")
+            assertEquals("1.4.2 0, latest 0", read(TAG_PULLS))
+            assertEquals("0", read(INDEX_PULLS))
+            assertEquals("0", read(PULLS))
+        }
+
+    @Test
+    fun `a lookup and the fetches after it are one pull of that tag`() =
+        hub {
+            pull("latest", method = "HEAD")
+            pull("1.4.2", second = 6, method = "HEAD")
+            pull(second = 7)
+            pull(digest = ARM64, second = 8)
+            assertEquals("1.4.2 1, latest 0", read(TAG_PULLS))
+            assertEquals("0", read(INDEX_PULLS))
+            assertEquals("1", read("$PULLS AND tag = '1.4.2' AND digest = '$INDEX' AND method = 'GET' AND at = '2026-11-12T03:00:07Z'"))
+            assertEquals("1", read(PULLS))
+        }
+
+    @Test
+    fun `a fetch 31 seconds after its lookup is a pull by digest`() =
+        hub {
+            pull("latest", method = "HEAD")
+            pull(second = 36)
+            assertEquals("1.4.2 0, latest 0", read(TAG_PULLS))
+            assertEquals("1", read(INDEX_PULLS))
+        }
+
+    @Test
+    fun `a lookup with hub-bot's password from outside is kept as unexpected`() =
+        hub {
+            events.apply(event("pull", tag = "1.4.2", digest = INDEX, actor = "hub-bot", method = "HEAD"))
+            events.apply(event("pull", digest = INDEX, actor = "hub-bot"))
+            assertEquals("1.4.2 1, latest 0", read(TAG_PULLS))
+            assertEquals("1", read("$PULLS AND actor = 'hub-bot' AND unexpected = 'address' AND method = 'HEAD'"))
             assertEquals("1", read(PULLS))
         }
 

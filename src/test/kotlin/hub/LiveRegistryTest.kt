@@ -123,7 +123,7 @@ class LiveRegistryTest {
                 docker.tag(REPO, "marker")
                 until("SELECT coalesce(max(pushed_by), '') FROM tags WHERE tag = 'marker'", "thomas")
                 assertEquals(
-                    "1.0 HEAD ${bridge.gateway}",
+                    "1.0 GET ${bridge.gateway}",
                     read("SELECT group_concat(tag || ' ' || method || ' ' || source_addr) FROM activity WHERE action = 'pull'"),
                 )
                 assertEquals("1", read("SELECT pull_count FROM tags WHERE repo = '$REPO' AND tag = '1.0'"))

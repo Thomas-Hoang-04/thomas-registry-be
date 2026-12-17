@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.thomas"
-version = "0.7.1"
+version = "0.7.2"
 
 application {
     mainClass = "hub.MainKt"
@@ -39,6 +39,7 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.client.mock)
+    testImplementation(ktorLibs.client.okhttp)
     testImplementation(ktorLibs.server.testHost)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
