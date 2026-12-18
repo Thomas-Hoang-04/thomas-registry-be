@@ -14,12 +14,21 @@ import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import java.security.SecureRandom
 import java.time.Clock
 import java.time.temporal.ChronoUnit
 
-private const val ID_BYTES = 32
 private const val SESSION_HOURS = 8L
+
+sealed interface SignIn {
+    class Done(
+        val sessionId: String,
+    ) : SignIn
+
+    class Pending(
+        val pendingId: String,
+        val methods: List<String>,
+    ) : SignIn
+}
 
 class AuthService(
     private val db: Db,
@@ -29,17 +38,19 @@ class AuthService(
     private val registryHost: String,
     private val clock: Clock,
 ) {
-    private val random = SecureRandom()
+    val pending = PendingSignIns(clock)
 
     suspend fun signIn(
         username: String,
         password: String,
-    ): String {
+    ): SignIn {
         refuseSystem(username)
         if (!registry.accepts(username, password)) {
             throw ApiException(HttpStatusCode.Unauthorized, "wrong_credentials", "Wrong username or password")
         }
-        return startSession(username, passwordEntered = true)
+        val methods = db.read { secondSteps(username) }
+        if (methods.isNotEmpty()) return SignIn.Pending(pending.start(username), methods)
+        return SignIn.Done(startSession(username, passwordEntered = true))
     }
 
     suspend fun startSession(
@@ -47,7 +58,7 @@ class AuthService(
         passwordEntered: Boolean,
     ): String {
         refuseSystem(username)
-        val id = ByteArray(ID_BYTES).also(random::nextBytes).toHexString()
+        val id = newId()
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         db.write {
             Sessions.insert {
@@ -56,6 +67,7 @@ class AuthService(
                 it[createdAt] = now.toString()
                 it[expiresAt] = now.plus(SESSION_HOURS, ChronoUnit.HOURS).toString()
                 it[passwordAt] = now.toString().takeIf { passwordEntered }
+                it[mfaSetup] = username in admins && !twoStepOn(username)
             }
             Activity.insert {
                 it[at] = now.toString()
@@ -75,10 +87,14 @@ class AuthService(
                     .selectAll()
                     .where { (Sessions.idHash eq sessionHash(id)) and (Sessions.expiresAt greater now) }
                     .singleOrNull()
-                    ?.get(Sessions.username)
-            }?.takeIf { it !in systemAccounts }
-            ?.let { User(it, it in admins) }
+                    ?.let {
+                        val name = it[Sessions.username]
+                        User(name, name in admins, it[Sessions.mfaSetup] && !twoStepOn(name))
+                    }
+            }?.takeIf { it.name !in systemAccounts }
     }
+
+    fun pendingUser(id: String): User? = pending.username(id)?.let { User(it, it in admins) }
 
     suspend fun signOut(id: String) {
         db.write { Sessions.deleteWhere { idHash eq sessionHash(id) } }
@@ -87,6 +103,7 @@ class AuthService(
     suspend fun prune() {
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS).toString()
         db.write { Sessions.deleteWhere { expiresAt lessEq now } }
+        pending.prune()
     }
 
     private fun refuseSystem(username: String) {
@@ -95,8 +112,9 @@ class AuthService(
         }
     }
 
-    suspend fun me(user: User): Me {
-        val passkeys = db.read { Passkeys.selectAll().where { Passkeys.username eq user.name }.count() }
-        return Me(user.name, user.admin, passkeys.toInt(), registryHost)
-    }
+    suspend fun me(user: User): Me =
+        db.read {
+            val passkeys = Passkeys.selectAll().where { Passkeys.username eq user.name }.count()
+            Me(user.name, user.admin, passkeys.toInt(), registryHost, user.mfaSetup, twoStepOn(user.name))
+        }
 }

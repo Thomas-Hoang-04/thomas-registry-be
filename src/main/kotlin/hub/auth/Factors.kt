@@ -5,11 +5,24 @@ import hub.db.MfaTotp
 import hub.db.Passkeys
 import hub.http.ApiException
 import io.ktor.http.HttpStatusCode
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 fun twoStepOn(user: String) = hasFactor(user) && hasCodes(user)
+
+fun secondSteps(user: String): List<String> =
+    if (twoStepOn(user)) {
+        listOfNotNull(
+            "totp".takeIf { hasApp(user) },
+            "passkey".takeIf { hasPasskey(user) },
+            "recovery".takeIf { hasUnusedCodes(user) },
+        )
+    } else {
+        emptyList()
+    }
 
 fun removeTwoStep(user: String) {
     MfaTotp.deleteWhere { username eq user }
@@ -27,7 +40,13 @@ fun factorRemoved(user: User) {
 
 fun mfaRequired() = ApiException(HttpStatusCode.Forbidden, "mfa_required", "Admins need two-step sign-in")
 
-private fun hasFactor(user: String) =
-    MfaTotp.selectAll().where { MfaTotp.username eq user }.any() || Passkeys.selectAll().where { Passkeys.username eq user }.any()
+private fun hasFactor(user: String) = hasApp(user) || hasPasskey(user)
+
+private fun hasApp(user: String) = MfaTotp.selectAll().where { MfaTotp.username eq user }.any()
+
+private fun hasPasskey(user: String) = Passkeys.selectAll().where { Passkeys.username eq user }.any()
+
+private fun hasUnusedCodes(user: String) =
+    MfaRecoveryCodes.selectAll().where { (MfaRecoveryCodes.username eq user) and MfaRecoveryCodes.usedAt.isNull() }.any()
 
 private fun hasCodes(user: String) = MfaRecoveryCodes.selectAll().where { MfaRecoveryCodes.username eq user }.any()

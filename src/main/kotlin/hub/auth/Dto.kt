@@ -14,6 +14,8 @@ data class Me(
     val admin: Boolean,
     val passkeyCount: Int,
     val registryHost: String,
+    val mfaSetupRequired: Boolean,
+    val twoStep: Boolean,
 )
 
 @Serializable
@@ -21,9 +23,21 @@ data class SessionCookie(
     val id: String,
 )
 
+@Serializable
+data class MfaCookie(
+    val id: String,
+)
+
+@Serializable
+data class LoginNext(
+    val next: String,
+    val methods: List<String>,
+)
+
 data class User(
     val name: String,
     val admin: Boolean,
+    val mfaSetup: Boolean = false,
 )
 
 @Serializable

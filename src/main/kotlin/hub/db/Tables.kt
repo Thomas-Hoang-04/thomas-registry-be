@@ -13,6 +13,7 @@ object Sessions : Table("sessions") {
     val expiresAt = text("expires_at")
     val passwordAt = text("password_at").nullable()
     val wrongPasswords = integer("wrong_passwords")
+    val mfaSetup = bool("mfa_setup")
 }
 
 object Activity : Table("activity") {

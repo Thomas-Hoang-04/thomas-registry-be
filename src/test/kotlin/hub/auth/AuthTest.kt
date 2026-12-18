@@ -45,6 +45,9 @@ private const val RIGHT = "Basic dGhvbWFzOnJpZ2h0"
 private val START = Instant.parse("2026-11-11T02:00:00Z")
 private const val SYSTEM_ACCOUNT = """{"code":"system_account","message":"System accounts can't sign in to the hub"}"""
 
+private const val ME =
+    """{"username":"thomas","admin":true,"passkeyCount":0,"registryHost":"registry.example.com","mfaSetupRequired":true,"twoStep":false}"""
+
 class AuthTest {
     @TempDir
     lateinit var dir: Path
@@ -134,7 +137,7 @@ class AuthTest {
             val cookie = client.login("right").cookie()
             val me = client.get("/api/auth/me") { header(HttpHeaders.Cookie, cookie) }.bodyAsText()
             contract("me", me)
-            assertEquals("""{"username":"thomas","admin":true,"passkeyCount":0,"registryHost":"registry.example.com"}""", me)
+            assertEquals(ME, me)
             val anonymous = client.get("/api/auth/me")
             assertEquals(HttpStatusCode.Unauthorized, anonymous.status)
             assertEquals("""{"code":"not_signed_in","message":"Sign in first"}""", anonymous.bodyAsText())

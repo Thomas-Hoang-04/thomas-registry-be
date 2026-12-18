@@ -31,6 +31,7 @@ import java.nio.ByteBuffer
 import java.time.Clock
 import java.time.Duration
 import java.time.temporal.ChronoUnit
+import java.util.Optional
 import java.util.UUID
 import com.yubico.webauthn.data.ByteArray as Bytes
 
@@ -118,10 +119,11 @@ class PasskeyService(
         return PasskeyAdded(id, nickname)
     }
 
-    fun loginOptions(): JsonElement {
+    fun loginOptions(username: String? = null): JsonElement {
         val options =
             StartAssertionOptions
                 .builder()
+                .username(Optional.ofNullable(username))
                 .userVerification(UserVerificationRequirement.REQUIRED)
                 .timeout(timeout)
                 .build()
@@ -131,6 +133,12 @@ class PasskeyService(
     }
 
     suspend fun signIn(json: String): String {
+        val username =
+            verify(json) ?: throw ApiException(HttpStatusCode.Unauthorized, "passkey_failed", "Couldn't sign in with this passkey")
+        return auth.startSession(username, passwordEntered = false)
+    }
+
+    suspend fun verify(json: String): String? {
         val (credential, result) =
             runCatching {
                 val credential = PublicKeyCredential.parseAssertionResponseJson(json)
@@ -144,7 +152,7 @@ class PasskeyService(
                             .build(),
                     )
             }.getOrNull()?.takeIf { (_, result) -> result.isSuccess && result.username in htpasswd.users() }
-                ?: throw ApiException(HttpStatusCode.Unauthorized, "passkey_failed", "Couldn't sign in with this passkey")
+                ?: return null
         val id = result.credential.credentialId.base64Url
         db.write {
             Passkeys.update({ Passkeys.credentialId eq id }) {
@@ -153,7 +161,7 @@ class PasskeyService(
                 it[lastUsedAt] = now()
             }
         }
-        return auth.startSession(result.username, passwordEntered = false)
+        return result.username
     }
 
     suspend fun list(user: User): List<Passkey> =

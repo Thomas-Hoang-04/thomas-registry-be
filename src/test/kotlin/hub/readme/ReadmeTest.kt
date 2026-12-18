@@ -13,6 +13,7 @@ import hub.db.update
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.skipTwoStepSetup
 import hub.sync.FakeRegistry
 import hub.sync.SyncService
 import io.ktor.client.HttpClient
@@ -76,6 +77,7 @@ class ReadmeTest {
         testApplication {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
+            skipTwoStepSetup(database)
             val db = Db(database)
             val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.7.0"), "http://registry:5000", "hub-bot", "bot-password")
             SyncService(db, registry, clock).run()

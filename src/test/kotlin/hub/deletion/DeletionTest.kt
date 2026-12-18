@@ -13,6 +13,7 @@ import hub.db.update
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.skipTwoStepSetup
 import hub.sync.FakeRegistry
 import hub.sync.INDEX
 import hub.sync.SyncService
@@ -67,6 +68,7 @@ class DeletionTest {
         testApplication {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
+            skipTwoStepSetup(database)
             val db = Db(database)
             registry = FakeRegistry()
             val client = RegistryClient(registryHttp(registry.engine, "0.6.0"), "http://registry:5000", "hub-bot", "bot-password")

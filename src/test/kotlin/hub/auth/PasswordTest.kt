@@ -9,6 +9,7 @@ import hub.db.scalar
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.skipTwoStepSetup
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -62,6 +63,7 @@ class PasswordTest {
         testApplication {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
+            skipTwoStepSetup(database)
             val htpasswd = dir.resolve("htpasswd").also { it.writeText(HTPASSWD) }
             val engine =
                 MockEngine { request ->

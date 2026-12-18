@@ -21,4 +21,13 @@ fun replaceCodes(user: String): List<String> {
     return codes
 }
 
+fun recoveryHash(typed: String) =
+    sessionHash(
+        typed
+            .lowercase()
+            .filter(Char::isLetterOrDigit)
+            .chunked(HALF)
+            .joinToString("-"),
+    )
+
 private fun half() = String(CharArray(HALF) { CROCKFORD[random.nextInt(CROCKFORD.length)] })

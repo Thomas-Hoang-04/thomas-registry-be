@@ -13,6 +13,7 @@ import hub.db.update
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.skipTwoStepSetup
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -85,6 +86,7 @@ class AccountsTest {
         testApplication {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
+            skipTwoStepSetup(database)
             transaction(database) { (connection.connection as Connection).update(SEED) }
             val htpasswd = dir.resolve("htpasswd").also { it.writeText(HTPASSWD) }
             val engine =

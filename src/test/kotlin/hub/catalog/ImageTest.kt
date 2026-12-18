@@ -12,6 +12,7 @@ import hub.db.update
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.skipTwoStepSetup
 import hub.sync.AMD64
 import hub.sync.FakeRegistry
 import hub.sync.INDEX
@@ -63,6 +64,7 @@ class ImageTest {
         testApplication {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
+            skipTwoStepSetup(database)
             val db = Db(database)
             val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.3.0"), "http://registry:5000", "hub-bot", "bot-password")
             val clock = TestClock(Instant.parse("2026-11-12T02:00:00Z"))

@@ -27,12 +27,21 @@ fun Route.authRoutes(service: AuthService) {
             install(DoubleReceive)
             post {
                 val login = call.receive<LoginRequest>()
-                call.sessions.set(SessionCookie(service.signIn(login.username, login.password)))
-                call.respond(HttpStatusCode.NoContent)
+                when (val signIn = service.signIn(login.username, login.password)) {
+                    is SignIn.Done -> {
+                        call.sessions.set(SessionCookie(signIn.sessionId))
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+
+                    is SignIn.Pending -> {
+                        call.sessions.set(MfaCookie(signIn.pendingId))
+                        call.respond(LoginNext("mfa", signIn.methods))
+                    }
+                }
             }
         }
     }
-    authenticate(SESSION) {
+    authenticate(SETUP) {
         post("/api/auth/logout") {
             service.signOut(call.sessions.get<SessionCookie>()!!.id)
             call.sessions.clear<SessionCookie>()
@@ -43,13 +52,17 @@ fun Route.authRoutes(service: AuthService) {
 }
 
 fun Route.passwordRoutes(service: PasswordService) {
-    authenticate(SESSION) {
+    authenticate(SETUP) {
         rateLimit(SIGN_IN) {
             post("/api/auth/confirm") {
                 val password = call.receive<PasswordConfirm>().password
                 service.confirm(call.principal<User>()!!, call.sessions.get<SessionCookie>()!!.id, password)
                 call.respond(HttpStatusCode.NoContent)
             }
+        }
+    }
+    authenticate(SESSION) {
+        rateLimit(SIGN_IN) {
             post("/api/auth/password") {
                 val body = call.receive<PasswordChange>()
                 val session = call.sessions.get<SessionCookie>()!!.id
@@ -68,7 +81,7 @@ fun Route.passkeyRoutes(service: PasskeyService) {
             call.respond(HttpStatusCode.NoContent)
         }
     }
-    authenticate(SESSION) {
+    authenticate(SETUP) {
         route("/api/auth/passkey/register") {
             post("/options") {
                 call.respond(service.registerOptions(call.principal<User>()!!, call.sessions.get<SessionCookie>()!!.id))
@@ -93,7 +106,7 @@ fun Route.passkeyRoutes(service: PasskeyService) {
 }
 
 fun Route.mfaRoutes(service: MfaService) {
-    authenticate(SESSION) {
+    authenticate(SETUP) {
         route("/api/auth/mfa") {
             get { call.respond(service.status(call.user())) }
             delete {
@@ -111,6 +124,27 @@ fun Route.mfaRoutes(service: MfaService) {
     }
 }
 
+fun Route.secondStepRoutes(service: SecondStep) {
+    authenticate(PENDING) {
+        rateLimit(SIGN_IN) {
+            route("/api/auth/mfa") {
+                post("/totp") { call.signedIn(service.totp(call.user(), call.pendingId(), call.receive<MfaCode>().code)) }
+                post("/recovery") { call.signedIn(service.recovery(call.user(), call.pendingId(), call.receive<MfaCode>().code)) }
+                post("/passkey/options") { call.respond(service.passkeyOptions(call.user())) }
+                post("/passkey") { call.signedIn(service.passkey(call.user(), call.pendingId(), call.receiveText())) }
+            }
+        }
+    }
+}
+
+private suspend fun ApplicationCall.signedIn(sessionId: String) {
+    sessions.clear<MfaCookie>()
+    sessions.set(SessionCookie(sessionId))
+    respond(HttpStatusCode.NoContent)
+}
+
 private fun ApplicationCall.user() = principal<User>()!!
 
 private fun ApplicationCall.sessionId() = sessions.get<SessionCookie>()!!.id
+
+private fun ApplicationCall.pendingId() = sessions.get<MfaCookie>()!!.id
