@@ -55,7 +55,10 @@ private const val SEED =
              ('key-2', 'minh', x'00', 0, 'Pixel', '2026-11-01T00:00:00Z');
     INSERT INTO repo_images (repo, digest, pushed_by) VALUES ('team/app', 'sha256:1111', 'minh'), ('team/tool', 'sha256:2222', 'minh');
     INSERT INTO activity (at, source, action, actor) VALUES ('2026-11-01T00:00:00Z', 'hub', 'sign_in', 'dan');
+    INSERT INTO system_accounts (username, description, scopes, secret_hash, created_by, created_at)
+      VALUES ('ci', 'Builds aibox', '[{"pattern":"aibox/*","access":"push"}]', 'a', 'thomas', '2026-11-10T00:00:00Z');
     """
+private const val NOT_SYSTEM = """"description":null,"scopes":null,"lastUsedAt":null,"createdBy":null"""
 private const val TWO_STEP =
     """
     INSERT INTO mfa_totp (username, secret_enc, last_step, created_at) VALUES ('minh', x'00', 1, '2026-11-10T00:00:00Z');
@@ -148,17 +151,22 @@ class AccountsTest {
             .jsonPrimitive.content
 
     @Test
-    fun `an admin sees every account in table order, with what each may do`() =
+    fun `an admin sees people, then hub-bot and the System accounts, with two-step sign-in and what each may do`() =
         hub {
             val thomas = client.signIn("thomas")
             client.signIn("minh")
             val body = client.send("GET", "/api/accounts", thomas).bodyAsText()
             contract("accounts", body)
             assertEquals(
-                """[{"username":"thomas","role":"admin","passkeyCount":1,"imageCount":0,"lastSignInAt":"2026-11-11T02:00:00Z",""" +
-                    """"canReset":false,"canRemove":false},{"username":"minh","role":"member","passkeyCount":1,"imageCount":2,""" +
-                    """"lastSignInAt":"2026-11-11T02:00:00Z","canReset":true,"canRemove":true},{"username":"hub-bot",""" +
-                    """"role":"system","passkeyCount":0,"imageCount":0,"lastSignInAt":null,"canReset":false,"canRemove":false}]""",
+                """[{"username":"thomas","role":"admin","twoStep":"required",$NOT_SYSTEM,"passkeyCount":1,"imageCount":0,""" +
+                    """"lastSignInAt":"2026-11-11T02:00:00Z","canReset":false,"canRemove":false},""" +
+                    """{"username":"minh","role":"member","twoStep":"off",$NOT_SYSTEM,"passkeyCount":1,"imageCount":2,""" +
+                    """"lastSignInAt":"2026-11-11T02:00:00Z","canReset":true,"canRemove":true},""" +
+                    """{"username":"hub-bot","role":"system","twoStep":null,$NOT_SYSTEM,"passkeyCount":0,"imageCount":0,""" +
+                    """"lastSignInAt":null,"canReset":false,"canRemove":false},""" +
+                    """{"username":"ci","role":"system","twoStep":null,"description":"Builds aibox",""" +
+                    """"scopes":[{"pattern":"aibox/*","access":"push"}],"lastUsedAt":null,"createdBy":"thomas",""" +
+                    """"passkeyCount":0,"imageCount":0,"lastSignInAt":null,"canReset":true,"canRemove":true}]""",
                 body,
             )
         }
@@ -187,7 +195,8 @@ class AccountsTest {
             val password = password(added.bodyAsText())
             assertEquals(true, BCryptPasswordEncoder().matches(password, line("dan")!!))
             assertEquals("thomas dan", sql("SELECT actor || ' ' || target FROM activity WHERE action = 'add_account'"))
-            val dan = """{"username":"dan","role":"member","passkeyCount":0,"imageCount":0,"lastSignInAt":null"""
+            val dan =
+                """{"username":"dan","role":"member","twoStep":"off",$NOT_SYSTEM,"passkeyCount":0,"imageCount":0,"lastSignInAt":null"""
             assertEquals(true, client.send("GET", "/api/accounts", thomas).bodyAsText().contains(dan))
 
             val taken = client.send("POST", "/api/accounts", thomas, """{"username":"hub-bot"}""")

@@ -1,6 +1,7 @@
 package hub.auth
 
 import hub.accounts.Htpasswd
+import hub.accounts.isSystemAccount
 import hub.db.Activity
 import hub.db.Db
 import hub.db.Passkeys
@@ -106,8 +107,8 @@ class AuthService(
         pending.prune()
     }
 
-    private fun refuseSystem(username: String) {
-        if (username in systemAccounts) {
+    private suspend fun refuseSystem(username: String) {
+        if (username in systemAccounts || db.read { isSystemAccount(username) }) {
             throw ApiException(HttpStatusCode.Forbidden, "system_account", "System accounts can't sign in to the hub")
         }
     }

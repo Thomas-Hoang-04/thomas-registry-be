@@ -71,8 +71,11 @@ object AccessTokens : Table("access_tokens") {
 
 object SystemAccounts : Table("system_accounts") {
     val username = text("username")
+    val description = text("description").nullable()
     val scopes = text("scopes")
     val secretHash = text("secret_hash")
+    val createdBy = text("created_by")
+    val createdAt = text("created_at")
     val lastUsedAt = text("last_used_at").nullable()
 }
 

@@ -2,7 +2,9 @@ package hub
 
 import hub.accounts.AccountsService
 import hub.accounts.Htpasswd
+import hub.accounts.SystemAccountsService
 import hub.accounts.accountRoutes
+import hub.accounts.systemAccountRoutes
 import hub.auth.AuthService
 import hub.auth.MfaService
 import hub.auth.PasskeyCredentials
@@ -132,7 +134,8 @@ fun main() {
             sync::stale,
         ) { lastGc(Path(conf.gcStateDir)) }
 
-    val accounts = AccountsService(db, htpasswd, conf.hubAdmins, conf.registryUser, clock)
+    val accs = AccountsService(db, htpasswd, conf.hubAdmins, conf.registryUser, clock)
+    val systemAccs = SystemAccountsService(db, htpasswd, conf.registryUser, clock)
     val pwds = PasswordService(db, htpasswd, clock)
     val passkeys =
         PasskeyService(
@@ -193,7 +196,8 @@ fun main() {
         authPlugins(conf.sessionSignKey, conf.sessionEncryptKey, auth)
         routing {
             authRoutes(auth)
-            accountRoutes(accounts)
+            accountRoutes(accs)
+            systemAccountRoutes(systemAccs)
 
             passwordRoutes(pwds)
             mfaRoutes(mfa)

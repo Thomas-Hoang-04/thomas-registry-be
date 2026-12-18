@@ -1,6 +1,8 @@
 package hub
 
 import hub.accounts.AccountsService
+import hub.accounts.NewSystemAccount
+import hub.accounts.SystemAccountsService
 import hub.auth.AuthService
 import hub.auth.SignIn
 import hub.auth.User
@@ -27,6 +29,7 @@ import hub.sync.SyncService
 import hub.tokens.Access
 import hub.tokens.AccessTokenService
 import hub.tokens.NewToken
+import hub.tokens.Scope
 import hub.tokens.TokenService
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -194,6 +197,15 @@ class LiveRegistryTest {
                 docker.tag(CI_REPO, "read-only")
                 assertEquals(null, client.digestOf(CI_REPO, "read-only"))
                 assertEquals("2", read("SELECT COUNT(*) FROM access_tokens WHERE last_used_addr = 'test'"))
+
+                val machines = SystemAccountsService(db, htpasswd, "hub-bot", Clock.systemUTC())
+                val ciSecret = machines.add(thomas, NewSystemAccount("ci-test", null, listOf(Scope("scratch/*", "push")))).secret
+                docker.token = tokens.issue("ci-test", ciSecret, listOf("repository:scratch/app:pull,push"), "test").token
+                docker.push("scratch/app", "1.0")
+                until("SELECT coalesce(max(pushed_by), '') FROM tags WHERE repo = 'scratch/app'", "ci-test")
+                docker.token = tokens.issue("ci-test", ciSecret, listOf("repository:$CI_REPO:pull,push"), "test").token
+                docker.tag(CI_REPO, "from-ci")
+                assertEquals(null, client.digestOf(CI_REPO, "from-ci"))
             }
             server.stop()
             scope.cancel()

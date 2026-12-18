@@ -3,18 +3,23 @@ package hub.accounts
 import hub.auth.User
 import hub.auth.dropSpareCodes
 import hub.auth.removeTwoStep
+import hub.auth.twoStepOn
 import hub.db.AccessTokens
 import hub.db.Activity
 import hub.db.Db
 import hub.db.Passkeys
 import hub.db.Sessions
+import hub.db.SystemAccounts
 import hub.db.rows
 import hub.http.ApiException
+import hub.tokens.Scope
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.Json
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.time.Clock
 import java.time.temporal.ChronoUnit
 
@@ -22,7 +27,6 @@ private const val ADMIN = "admin"
 private const val MEMBER = "member"
 private const val SYSTEM = "system"
 private val ROLE_ORDER = listOf(ADMIN, MEMBER, SYSTEM)
-private val USERNAME = Regex("[a-z0-9_-]{3,32}")
 
 private const val STATS =
     """
@@ -34,6 +38,13 @@ private const val STATS =
     FROM json_each(?) u
     """
 
+private class Stats(
+    val name: String,
+    val passkeys: Int,
+    val images: Int,
+    val lastSignIn: String?,
+)
+
 class AccountsService(
     private val db: Db,
     private val htpasswd: Htpasswd,
@@ -42,26 +53,29 @@ class AccountsService(
     private val clock: Clock,
 ) {
     suspend fun list(me: User): List<Account> {
-        val names = htpasswd.users()
+        val people = htpasswd.users() - bot
         return db
             .read {
-                rows(STATS, Json.encodeToString(names)) {
-                    val name = it.getString(1)
-                    Account(name, role(name), it.getInt(2), it.getInt(3), it.getString(4), canReset(me, name), canRemove(name))
+                val machines = SystemAccounts.selectAll().associateBy { it[SystemAccounts.username] }
+                val names = buildList {
+                    addAll(people)
+                    add(this@AccountsService.bot)
+                    addAll(machines.keys)
                 }
-            }.sortedWith(compareBy({ ROLE_ORDER.indexOf(it.role) }, { it.username }))
+                val stats = rows(STATS, Json.encodeToString(names)) { Stats(it.getString(1), it.getInt(2), it.getInt(3), it.getString(4)) }
+                stats.map { account(me, it, machines[it.name]) }
+            }.sortedWith(compareBy({ ROLE_ORDER.indexOf(it.role) }, { it.username != bot }, { it.username }))
     }
 
     suspend fun add(
         admin: User,
         username: String,
     ): AccountPassword {
-        if (!USERNAME.matches(username)) {
-            throw ApiException(HttpStatusCode.BadRequest, "invalid_username", "Use 3–32 lowercase letters, digits, - or _")
-        }
+        requireUsername(username)
         val password = newPassword()
+        val machine = db.read { isSystemAccount(username) }
         htpasswd.update { lines ->
-            if (username in lines) throw ApiException(HttpStatusCode.Conflict, "username_taken", "That username is taken")
+            if (username in lines || username == bot || machine) throw usernameTaken()
             lines[username] = bcrypt(password)
         }
         db.write { record(admin, "add_account", username) }
@@ -123,11 +137,43 @@ class AccountsService(
         }
     }
 
-    private fun role(name: String) =
-        when (name) {
-            bot -> SYSTEM
-            in admins -> ADMIN
-            else -> MEMBER
+    private fun account(
+        me: User,
+        stats: Stats,
+        machine: ResultRow?,
+    ): Account {
+        val name = stats.name
+        val system = machine != null || name == bot
+        return Account(
+            name,
+            role(name, system),
+            if (system) null else twoStep(name),
+            machine?.get(SystemAccounts.description),
+            machine?.get(SystemAccounts.scopes)?.let { Json.decodeFromString<List<Scope>>(it) },
+            machine?.get(SystemAccounts.lastUsedAt),
+            machine?.get(SystemAccounts.createdBy),
+            stats.passkeys,
+            stats.images,
+            stats.lastSignIn,
+            canReset(me, name),
+            canRemove(name, system),
+        )
+    }
+
+    private fun role(
+        name: String,
+        system: Boolean = false,
+    ) = when {
+        system || name == bot -> SYSTEM
+        name in admins -> ADMIN
+        else -> MEMBER
+    }
+
+    private fun twoStep(name: String) =
+        when {
+            twoStepOn(name) -> "on"
+            name in admins -> "required"
+            else -> "off"
         }
 
     private fun canReset(
@@ -135,7 +181,10 @@ class AccountsService(
         name: String,
     ) = name != bot && name != me.name
 
-    private fun canRemove(name: String) = role(name) == MEMBER
+    private fun canRemove(
+        name: String,
+        system: Boolean = false,
+    ) = if (system) name != bot else role(name) == MEMBER
 
     private fun record(
         admin: User,
