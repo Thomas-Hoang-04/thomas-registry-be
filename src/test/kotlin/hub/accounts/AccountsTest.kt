@@ -67,6 +67,12 @@ private const val MINH_FACTORS =
       (SELECT COUNT(*) FROM mfa_recovery_codes WHERE username = 'minh') || ' ' ||
       (SELECT COUNT(*) FROM passkeys WHERE username = 'minh')
     """
+private const val MINH_TOKEN =
+    """
+    INSERT INTO access_tokens (id, username, name, token_hash, scope, created_at)
+      VALUES ('t1', 'minh', 'Jetson', 'a', 'read', '2026-11-10T00:00:00Z');
+    """
+private const val MINH_TOKENS = "SELECT COUNT(*) FROM access_tokens WHERE username = 'minh'"
 private val START = Instant.parse("2026-11-11T02:00:00Z")
 
 class AccountsTest {
@@ -223,6 +229,21 @@ class AccountsTest {
             assertEquals(listOf(403, 403, 404), refused.map { it.status.value })
             assertEquals(true, refused[0].bodyAsText().contains("\"protected_account\""))
             assertEquals(true, refused[2].bodyAsText().contains("\"not_found\""))
+        }
+
+    @Test
+    fun `reset removes access tokens unless told not to, and remove always does`() =
+        hub {
+            val thomas = client.signIn("thomas")
+            transaction(database) { (connection.connection as Connection).update(MINH_TOKEN) }
+            client.send("POST", "/api/accounts/minh/password", thomas, """{"removeTokens":false}""")
+            assertEquals("1", sql(MINH_TOKENS))
+            client.send("POST", "/api/accounts/minh/password", thomas, "{}")
+            assertEquals("0", sql(MINH_TOKENS))
+
+            transaction(database) { (connection.connection as Connection).update(MINH_TOKEN) }
+            client.send("DELETE", "/api/accounts/minh", thomas)
+            assertEquals("0", sql(MINH_TOKENS))
         }
 
     @Test

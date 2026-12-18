@@ -2,6 +2,7 @@ package hub
 
 import hub.accounts.AccountsService
 import hub.auth.AuthService
+import hub.auth.SignIn
 import hub.auth.User
 import hub.db.Db
 import hub.db.Migrations
@@ -24,6 +25,8 @@ import hub.registry.registryHttp
 import hub.sync.IndexQueue
 import hub.sync.SyncService
 import hub.tokens.Access
+import hub.tokens.AccessTokenService
+import hub.tokens.NewToken
 import hub.tokens.TokenService
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -52,6 +55,7 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val VERSION = "0.3.0"
 private const val REPO = "team/app"
+private const val CI_REPO = "team/ci"
 private const val TWO_STEP =
     """
     INSERT INTO mfa_totp (username, secret_enc, last_step, created_at) VALUES ('thomas', x'00', 1, '2026-12-26T00:00:00Z');
@@ -120,7 +124,7 @@ class LiveRegistryTest {
                 val docker = LiveClient(base).apply { token = push }
 
                 assertFailsWith<ApiException> { auth.signIn("thomas", "wrong") }
-                auth.signIn("thomas", "right")
+                val session = (auth.signIn("thomas", "right") as SignIn.Done).sessionId
 
                 val index = docker.push(REPO, "1.0")
                 until("SELECT COUNT(*) FROM image_platforms WHERE index_digest = '$index'", "3")
@@ -178,6 +182,18 @@ class LiveRegistryTest {
                 write(TWO_STEP)
                 val refused = assertFailsWith<RegistryRefusal> { tokens.issue("thomas", "right", listOf("repository:$REPO:pull"), "test") }
                 assertEquals("UNAUTHORIZED", refused.code)
+
+                val accessTokens = AccessTokenService(db, Clock.systemUTC())
+                val writeToken = accessTokens.create(thomas, session, NewToken("Workstation", "write", 30)).token
+                val readToken = accessTokens.create(thomas, session, NewToken("Jetson", "read", 30)).token
+                val ask = listOf("repository:$CI_REPO:pull,push")
+                docker.token = tokens.issue("thomas", writeToken, ask, "test").token
+                docker.push(CI_REPO, "1.0")
+                until("SELECT coalesce(max(pushed_by), '') FROM tags WHERE repo = '$CI_REPO'", "thomas")
+                docker.token = tokens.issue("thomas", readToken, ask, "test").token
+                docker.tag(CI_REPO, "read-only")
+                assertEquals(null, client.digestOf(CI_REPO, "read-only"))
+                assertEquals("2", read("SELECT COUNT(*) FROM access_tokens WHERE last_used_addr = 'test'"))
             }
             server.stop()
             scope.cancel()

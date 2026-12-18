@@ -60,8 +60,10 @@ object MfaRecoveryCodes : Table("mfa_recovery_codes") {
 object AccessTokens : Table("access_tokens") {
     val id = text("id")
     val username = text("username")
+    val name = text("name")
     val tokenHash = text("token_hash")
     val scope = text("scope")
+    val createdAt = text("created_at")
     val expiresAt = text("expires_at").nullable()
     val lastUsedAt = text("last_used_at").nullable()
     val lastUsedAddr = text("last_used_addr").nullable()

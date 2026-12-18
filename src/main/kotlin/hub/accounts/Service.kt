@@ -3,6 +3,7 @@ package hub.accounts
 import hub.auth.User
 import hub.auth.dropSpareCodes
 import hub.auth.removeTwoStep
+import hub.db.AccessTokens
 import hub.db.Activity
 import hub.db.Db
 import hub.db.Passkeys
@@ -71,6 +72,7 @@ class AccountsService(
         admin: User,
         username: String,
         removePasskeys: Boolean,
+        removeTokens: Boolean,
     ): AccountPassword {
         val password = newPassword()
         htpasswd.update { lines ->
@@ -81,6 +83,7 @@ class AccountsService(
         db.write {
             Sessions.deleteWhere { Sessions.username eq username }
             if (removePasskeys) Passkeys.deleteWhere { Passkeys.username eq username }
+            if (removeTokens) AccessTokens.deleteWhere { AccessTokens.username eq username }
             dropSpareCodes(username)
             record(admin, "reset_password", username)
         }
@@ -114,6 +117,7 @@ class AccountsService(
         db.write {
             Sessions.deleteWhere { Sessions.username eq username }
             Passkeys.deleteWhere { Passkeys.username eq username }
+            AccessTokens.deleteWhere { AccessTokens.username eq username }
             removeTwoStep(username)
             record(admin, "remove_account", username)
         }

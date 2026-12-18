@@ -21,6 +21,7 @@ data class NewAccount(
 @Serializable
 data class ResetRequest(
     val removePasskeys: Boolean = true,
+    val removeTokens: Boolean = true,
 )
 
 @Serializable

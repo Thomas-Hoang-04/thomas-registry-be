@@ -50,8 +50,10 @@ import hub.system.SystemService
 import hub.system.lastGc
 import hub.system.syncRoutes
 import hub.system.systemRoutes
+import hub.tokens.AccessTokenService
 import hub.tokens.TokenService
 import hub.tokens.TokenSigner
+import hub.tokens.accessTokenRoutes
 import hub.tokens.tokenRoutes
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -154,6 +156,7 @@ fun main() {
             URI(conf.hubOrigin).host,
             clock,
         )
+    val accessTokens = AccessTokenService(db, clock)
 
     val workers = workerScope()
     val queue = IndexQueue(workers, sync::repo)
@@ -196,7 +199,9 @@ fun main() {
             mfaRoutes(mfa)
             passkeyRoutes(passkeys)
             secondStepRoutes(mfaCf)
+
             tokenRoutes(tokens)
+            accessTokenRoutes(accessTokens)
 
             systemRoutes(system)
             catalogRoutes(catalog)

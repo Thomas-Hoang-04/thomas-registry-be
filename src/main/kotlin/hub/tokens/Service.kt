@@ -22,8 +22,6 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
 
 private const val CACHE_MINUTES = 5L
-private const val TOKEN_PREFIX = "thub_"
-private const val SYSTEM_PREFIX = "thub_sys_"
 private const val WRONG = "Wrong username, password or token"
 private const val TOO_MANY = "Too many failed sign-ins. Wait a minute."
 private val PULL = listOf("pull")
