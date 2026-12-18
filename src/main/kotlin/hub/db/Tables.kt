@@ -31,7 +31,6 @@ object Activity : Table("activity") {
 }
 
 object Passkeys : Table("passkeys") {
-    @Suppress("unused")
     val credentialId = text("credential_id")
     val username = text("username")
     val publicKey = binary("public_key", PUBLIC_KEY_BYTES)
@@ -42,6 +41,19 @@ object Passkeys : Table("passkeys") {
     val nickname = text("nickname")
     val createdAt = text("created_at")
     val lastUsedAt = text("last_used_at").nullable()
+}
+
+object MfaTotp : Table("mfa_totp") {
+    val username = text("username")
+    val secretEnc = binary("secret_enc")
+    val lastStep = long("last_step")
+    val createdAt = text("created_at")
+}
+
+object MfaRecoveryCodes : Table("mfa_recovery_codes") {
+    val username = text("username")
+    val codeHash = text("code_hash")
+    val usedAt = text("used_at").nullable()
 }
 
 object Tags : Table("tags") {

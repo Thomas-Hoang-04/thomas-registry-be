@@ -1,7 +1,7 @@
 [versions]
 kotlin = "2.4.21"
 logback = "1.6.6"
-exposed = "1.6.0"
+exposed = "1.6.2"
 sqlite = "3.53.4.0"
 junit = "5.14.4"
 kotlinter = "5.7.0"

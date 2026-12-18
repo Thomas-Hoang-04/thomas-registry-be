@@ -16,7 +16,6 @@ import com.yubico.webauthn.data.UserVerificationRequirement
 import hub.accounts.Htpasswd
 import hub.db.Db
 import hub.db.Passkeys
-import hub.db.Sessions
 import hub.http.ApiException
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.Json
@@ -31,12 +30,10 @@ import org.jetbrains.exposed.v1.jdbc.update
 import java.nio.ByteBuffer
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import com.yubico.webauthn.data.ByteArray as Bytes
 
-private const val PASSWORD_MINUTES = 5L
 private const val NICKNAME_MAX = 64
 private const val BACKED_UP_FLAG = 0x10
 private val SELECTION =
@@ -61,12 +58,7 @@ class PasskeyService(
         user: User,
         sessionId: String,
     ): JsonElement {
-        val session = sessionHash(sessionId)
-        val passwordAt = db.read { Sessions.selectAll().where { Sessions.idHash eq session }.single()[Sessions.passwordAt] }
-        val cutoff = clock.instant().minus(PASSWORD_MINUTES, ChronoUnit.MINUTES)
-        if (passwordAt == null || Instant.parse(passwordAt) < cutoff) {
-            throw ApiException(HttpStatusCode.Forbidden, "password_required", "Enter your password first")
-        }
+        requireRecentPassword(db, clock, sessionId)
         val identity =
             UserIdentity
                 .builder()
@@ -201,7 +193,10 @@ class PasskeyService(
         user: User,
         id: String,
     ) {
-        val removed = db.write { Passkeys.deleteWhere { (credentialId eq id) and (username eq user.name) } }
+        val removed =
+            db.write {
+                Passkeys.deleteWhere { (credentialId eq id) and (username eq user.name) }.also { factorRemoved(user) }
+            }
         if (removed == 0) throw notFound()
     }
 

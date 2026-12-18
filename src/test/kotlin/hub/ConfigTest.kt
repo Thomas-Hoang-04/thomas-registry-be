@@ -23,6 +23,7 @@ private val ENV =
         "EVENTS_TOKEN" to "events-token",
         "SESSION_SIGN_KEY" to "sign-key",
         "SESSION_ENCRYPT_KEY" to "encrypt-key",
+        "MFA_ENCRYPT_KEY" to "mfa-key",
         "TZ" to "Asia/Ho_Chi_Minh",
     )
 

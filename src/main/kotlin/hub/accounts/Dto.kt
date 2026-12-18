@@ -24,6 +24,11 @@ data class ResetRequest(
 )
 
 @Serializable
+data class MfaReset(
+    val removePasskeys: Boolean = true,
+)
+
+@Serializable
 data class AccountPassword(
     val username: String,
     val password: String,

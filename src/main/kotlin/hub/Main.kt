@@ -4,11 +4,14 @@ import hub.accounts.AccountsService
 import hub.accounts.Htpasswd
 import hub.accounts.accountRoutes
 import hub.auth.AuthService
+import hub.auth.MfaService
 import hub.auth.PasskeyCredentials
 import hub.auth.PasskeyService
 import hub.auth.PasswordService
+import hub.auth.Sealer
 import hub.auth.authPlugins
 import hub.auth.authRoutes
+import hub.auth.mfaRoutes
 import hub.auth.passkeyRoutes
 import hub.auth.passwordRoutes
 import hub.auth.relyingParty
@@ -123,6 +126,7 @@ fun main() {
             auth,
             clock,
         )
+    val mfa = MfaService(db, Sealer(conf.mfaEncryptKey.hexToByteArray()), clock)
 
     val workers = workerScope()
     val queue = IndexQueue(workers, sync::repo)
@@ -166,6 +170,7 @@ fun main() {
             accountRoutes(accounts)
             passwordRoutes(pwds)
             passkeyRoutes(passkeys)
+            mfaRoutes(mfa)
             deletionRoutes(deletion)
             activityRoutes(activity)
             readmeRoutes(readme)

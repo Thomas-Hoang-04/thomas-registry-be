@@ -128,7 +128,7 @@ class PasskeyTest {
     private suspend fun HttpClient.enroll(
         cookie: String,
         key: SoftAuthenticator,
-        aaguid: UUID,
+        @Suppress("SameParameterValue") aaguid: UUID,
     ): HttpResponse = send(HttpMethod.Post, "/api/auth/passkey/register", cookie, key.register(options(REGISTER_OPTIONS, cookie), aaguid))
 
     private suspend fun HttpClient.passkeySignIn(

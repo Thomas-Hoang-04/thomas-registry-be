@@ -25,6 +25,11 @@ fun Route.accountRoutes(service: AccountsService) {
                 val removePasskeys = call.receive<ResetRequest>().removePasskeys
                 call.respond(service.reset(admin, call.parameters["username"]!!, removePasskeys))
             }
+            post("/{username}/mfa-reset") {
+                val admin = call.admin()
+                service.resetMfa(admin, call.parameters["username"]!!, call.receive<MfaReset>().removePasskeys)
+                call.respond(HttpStatusCode.NoContent)
+            }
             delete("/{username}") {
                 service.remove(call.admin(), call.parameters["username"]!!)
                 call.respond(HttpStatusCode.NoContent)

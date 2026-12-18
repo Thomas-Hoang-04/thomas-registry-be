@@ -19,6 +19,7 @@ data class Config(
     val eventsToken: String,
     val sessionSignKey: String,
     val sessionEncryptKey: String,
+    val mfaEncryptKey: String,
     val zone: ZoneId,
 ) {
     companion object {
@@ -41,6 +42,7 @@ data class Config(
                 eventsToken = read("EVENTS_TOKEN"),
                 sessionSignKey = read("SESSION_SIGN_KEY"),
                 sessionEncryptKey = read("SESSION_ENCRYPT_KEY"),
+                mfaEncryptKey = read("MFA_ENCRYPT_KEY"),
                 zone = ZoneId.of(read("TZ")),
             )
         }

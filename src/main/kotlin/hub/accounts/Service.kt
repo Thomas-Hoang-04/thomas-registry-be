@@ -1,6 +1,8 @@
 package hub.accounts
 
 import hub.auth.User
+import hub.auth.dropSpareCodes
+import hub.auth.removeTwoStep
 import hub.db.Activity
 import hub.db.Db
 import hub.db.Passkeys
@@ -79,9 +81,25 @@ class AccountsService(
         db.write {
             Sessions.deleteWhere { Sessions.username eq username }
             if (removePasskeys) Passkeys.deleteWhere { Passkeys.username eq username }
+            dropSpareCodes(username)
             record(admin, "reset_password", username)
         }
         return AccountPassword(username, password)
+    }
+
+    suspend fun resetMfa(
+        admin: User,
+        username: String,
+        removePasskeys: Boolean,
+    ) {
+        if (username !in htpasswd.users()) throw notFound()
+        if (!canReset(admin, username)) throw protected()
+        db.write {
+            Sessions.deleteWhere { Sessions.username eq username }
+            if (removePasskeys) Passkeys.deleteWhere { Passkeys.username eq username }
+            removeTwoStep(username)
+            record(admin, "reset_mfa", username)
+        }
     }
 
     suspend fun remove(
@@ -96,6 +114,7 @@ class AccountsService(
         db.write {
             Sessions.deleteWhere { Sessions.username eq username }
             Passkeys.deleteWhere { Passkeys.username eq username }
+            removeTwoStep(username)
             record(admin, "remove_account", username)
         }
     }

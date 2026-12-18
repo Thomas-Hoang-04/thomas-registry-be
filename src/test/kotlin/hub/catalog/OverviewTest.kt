@@ -1,3 +1,5 @@
+@file:Suppress("SameParameterValue")
+
 package hub.catalog
 
 import hub.TestClock
@@ -60,6 +62,7 @@ private const val LAST_RUN =
     """{"finishedAt":"2026-11-01T03:07:12+07:00","dryRun":0,"result":"ok",""" +
         """"summary":"1203 blobs marked, 17 blobs and 2 manifests eligible for deletion","usedAfter":"1.6G","nextRun":"2026-12-06T03:07:00+07:00"}"""
 
+@Suppress("SameParameterValue")
 class OverviewTest {
     @TempDir
     lateinit var dir: Path

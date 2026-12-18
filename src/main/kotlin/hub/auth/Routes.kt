@@ -2,6 +2,7 @@ package hub.auth
 
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.plugins.doublereceive.DoubleReceive
@@ -90,3 +91,26 @@ fun Route.passkeyRoutes(service: PasskeyService) {
         }
     }
 }
+
+fun Route.mfaRoutes(service: MfaService) {
+    authenticate(SESSION) {
+        route("/api/auth/mfa") {
+            get { call.respond(service.status(call.user())) }
+            delete {
+                service.turnOff(call.user(), call.sessionId())
+                call.respond(HttpStatusCode.NoContent)
+            }
+            post("/recovery-codes") { call.respond(service.newCodes(call.user(), call.sessionId())) }
+            post("/totp/setup") { call.respond(service.setUp(call.user(), call.sessionId())) }
+            post("/totp/enable") { call.respond(service.enable(call.user(), call.sessionId(), call.receive<MfaCode>().code)) }
+            delete("/totp") {
+                service.removeTotp(call.user(), call.sessionId())
+                call.respond(HttpStatusCode.NoContent)
+            }
+        }
+    }
+}
+
+private fun ApplicationCall.user() = principal<User>()!!
+
+private fun ApplicationCall.sessionId() = sessions.get<SessionCookie>()!!.id

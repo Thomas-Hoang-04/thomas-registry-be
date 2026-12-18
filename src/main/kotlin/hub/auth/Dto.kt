@@ -57,3 +57,28 @@ data class Passkey(
 data class PasskeyName(
     val nickname: String,
 )
+
+@Serializable
+data class Mfa(
+    val enabled: Boolean,
+    val required: Boolean,
+    val totpSince: String?,
+    val passkeyCount: Int,
+    val recoveryCodesLeft: Int,
+)
+
+@Serializable
+data class TotpSetup(
+    val secret: String,
+    val uri: String,
+)
+
+@Serializable
+data class MfaCode(
+    val code: String,
+)
+
+@Serializable
+data class NewCodes(
+    val recoveryCodes: List<String>?,
+)

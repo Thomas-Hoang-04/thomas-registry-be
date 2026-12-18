@@ -59,6 +59,17 @@ private const val SEED =
     INSERT INTO repo_images (repo, digest, pushed_by) VALUES ('team/app', 'sha256:1111', 'minh'), ('team/tool', 'sha256:2222', 'minh');
     INSERT INTO activity (at, source, action, actor) VALUES ('2026-11-01T00:00:00Z', 'hub', 'sign_in', 'dan');
     """
+private const val TWO_STEP =
+    """
+    INSERT INTO mfa_totp (username, secret_enc, last_step, created_at) VALUES ('minh', x'00', 1, '2026-11-10T00:00:00Z');
+    INSERT INTO mfa_recovery_codes (username, code_hash) VALUES ('minh', 'a');
+    """
+private const val MINH_FACTORS =
+    """
+    SELECT (SELECT COUNT(*) FROM mfa_totp WHERE username = 'minh') || ' ' ||
+      (SELECT COUNT(*) FROM mfa_recovery_codes WHERE username = 'minh') || ' ' ||
+      (SELECT COUNT(*) FROM passkeys WHERE username = 'minh')
+    """
 private val ACCEPTED = listOf("thomas", "minh").map { "Basic " + Base64.getEncoder().encodeToString("$it:right".toByteArray()) }
 private val START = Instant.parse("2026-11-11T02:00:00Z")
 
@@ -221,6 +232,30 @@ class AccountsTest {
             assertEquals(listOf(403, 403, 404), refused.map { it.status.value })
             assertEquals(true, refused[0].bodyAsText().contains("\"protected_account\""))
             assertEquals(true, refused[2].bodyAsText().contains("\"not_found\""))
+        }
+
+    @Test
+    fun `an admin resets someone's two-step sign-in, and removing an account takes its codes too`() =
+        hub {
+            val thomas = client.signIn("thomas")
+            val minh = client.signIn("minh")
+            transaction(database) { (connection.connection as Connection).update(TWO_STEP) }
+            assertEquals(HttpStatusCode.Forbidden, client.send("POST", "/api/accounts/thomas/mfa-reset", minh, "{}").status)
+
+            val kept = client.send("POST", "/api/accounts/minh/mfa-reset", thomas, """{"removePasskeys":false}""")
+            assertEquals(HttpStatusCode.NoContent, kept.status)
+            assertEquals("0 0 1", sql(MINH_FACTORS))
+            assertEquals(HttpStatusCode.Unauthorized, client.send("GET", "/api/auth/me", minh).status)
+            assertEquals("thomas minh", sql("SELECT actor || ' ' || target FROM activity WHERE action = 'reset_mfa'"))
+            client.send("POST", "/api/accounts/minh/mfa-reset", thomas, "{}")
+            assertEquals("0 0 0", sql(MINH_FACTORS))
+
+            val refused = listOf("thomas", "hub-bot", "nobody").map { client.send("POST", "/api/accounts/$it/mfa-reset", thomas, "{}") }
+            assertEquals(listOf(403, 403, 404), refused.map { it.status.value })
+
+            transaction(database) { (connection.connection as Connection).update(TWO_STEP) }
+            client.send("DELETE", "/api/accounts/minh", thomas)
+            assertEquals("0 0 0", sql(MINH_FACTORS))
         }
 
     @Test

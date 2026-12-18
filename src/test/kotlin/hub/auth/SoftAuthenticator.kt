@@ -28,7 +28,7 @@ class SoftAuthenticator(
     private val rawId = credentialId.toByteArray()
     private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
     private var counter = 0
-    val id = b64(rawId)
+    val id: String = b64(rawId)
 
     fun register(
         options: JsonObject,
