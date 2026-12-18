@@ -24,6 +24,11 @@ data class TagsChangedError(
     val tags: List<String>,
 )
 
+@Serializable
+data class RegistryErrors(
+    val errors: List<ApiError>,
+)
+
 open class ApiException(
     val status: HttpStatusCode,
     val code: String,
@@ -34,6 +39,12 @@ class TagsChanged(
     val tags: List<String>,
 ) : ApiException(HttpStatusCode.Conflict, "tags_changed", "The tags on this image changed")
 
+class RegistryRefusal(
+    val status: HttpStatusCode,
+    val code: String,
+    override val message: String,
+) : Exception(message)
+
 fun Application.errors() {
     install(StatusPages) {
         exception<ApiException> { call, e ->
@@ -41,6 +52,9 @@ fun Application.errors() {
         }
         exception<TagsChanged> { call, e ->
             call.respond(e.status, TagsChangedError(e.code, e.message, e.tags))
+        }
+        exception<RegistryRefusal> { call, e ->
+            call.respond(e.status, RegistryErrors(listOf(ApiError(e.code, e.message))))
         }
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", "Bad request"))

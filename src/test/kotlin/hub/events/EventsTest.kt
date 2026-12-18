@@ -14,6 +14,7 @@ import hub.sync.INDEX
 import hub.sync.IndexQueue
 import hub.sync.SINGLE
 import hub.sync.SyncService
+import hub.testSigner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -47,7 +48,7 @@ class EventsTest {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
             val db = Db(database)
-            val client = RegistryClient(registryHttp(registry.engine, "0.3.0"), "http://registry:5000", "hub-bot", "bot-password")
+            val client = RegistryClient(registryHttp(registry.engine, "0.3.0"), "http://registry:5000", "hub-bot", testSigner)
             sync = SyncService(db, client, TestClock(Instant.parse("2026-11-12T02:00:00Z")))
             sync.run()
             val rules = BotRules("172.28.0.0/24", HUB_AGENT, TRIVY_AGENT)

@@ -6,13 +6,8 @@ import org.testcontainers.images.builder.Transferable
 import org.testcontainers.utility.DockerImageName
 
 const val REGISTRY_PORT = 5000
-const val THOMAS_PASSWORD = "thomas-password"
-const val BOT_PASSWORD = "bot-password"
 const val EVENTS_TOKEN = "events-token"
 private const val IMAGE = "registry:3"
-private const val HTPASSWD =
-    $$"thomas:$2y$10$27j4o/mFg8PO6OJCxm7Th.UtgUPVyrQfkvSP3rQ/AviM/43v5YVTa\n" +
-        $$"hub-bot:$2y$10$J1mEW750qWhcb6RIOdrIZuX2JrW2qwMx7ZFqlfELfZ9ouq9j8px5q\n"
 
 private fun config(eventsPort: Int) =
     """
@@ -25,9 +20,11 @@ private fun config(eventsPort: Int) =
     http:
       addr: :$REGISTRY_PORT
     auth:
-      htpasswd:
-        realm: registry
-        path: /etc/distribution/htpasswd
+      token:
+        realm: http://hub.example.com/token
+        service: registry.example.com
+        issuer: thomas-hub
+        rootcertbundle: /etc/distribution/token.pem
     notifications:
       endpoints:
         - name: hub
@@ -46,6 +43,6 @@ fun liveRegistry(eventsPort: Int) =
     GenericContainer<Nothing>(DockerImageName.parse(IMAGE)).apply {
         withExposedPorts(REGISTRY_PORT)
         withCopyToContainer(Transferable.of(config(eventsPort)), "/etc/distribution/config.yml")
-        withCopyToContainer(Transferable.of(HTPASSWD), "/etc/distribution/htpasswd")
+        withCopyToContainer(Transferable.of(TOKEN_CERT), "/etc/distribution/token.pem")
         waitingFor(Wait.forHttp("/v2/").forStatusCode(401))
     }

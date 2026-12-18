@@ -1,7 +1,6 @@
 package hub.auth
 
 import hub.TestClock
-import hub.accounts.Htpasswd
 import hub.contract
 import hub.db.Db
 import hub.db.MfaTotp
@@ -9,12 +8,9 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
 import hub.db.update
+import hub.htpasswdOf
 import hub.http.plugins
-import hub.registry.RegistryClient
-import hub.registry.registryHttp
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respondOk
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -39,7 +35,6 @@ import java.sql.Connection
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
-import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -68,17 +63,15 @@ class SecondStepTest {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
             val db = Db(database)
-            val engine = MockEngine { respondOk("{}") }
-            val registry = RegistryClient(registryHttp(engine, "0.8.0"), "http://registry:5000", "hub-bot", "bot-password")
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
-            val htpasswd = Htpasswd(dir.resolve("htpasswd").also { it.writeText("thomas:x\nminh:x\nlan:x\n") })
+            val htpasswd = htpasswdOf(dir, "thomas", "minh", "lan")
+            val auth = AuthService(db, htpasswd, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             val passkeys = PasskeyService(db, relyingParty(HUB_ORIGIN, PasskeyCredentials(db)), htpasswd, auth, clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)
                 routing {
                     authRoutes(auth)
-                    passwordRoutes(PasswordService(db, registry, htpasswd, clock))
+                    passwordRoutes(PasswordService(db, htpasswd, clock))
                     passkeyRoutes(passkeys)
                     mfaRoutes(MfaService(db, sealer, clock))
                     secondStepRoutes(SecondStep(db, sealer, auth, passkeys, clock))

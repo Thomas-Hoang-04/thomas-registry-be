@@ -1,5 +1,6 @@
 package hub.accounts
 
+import hub.RIGHT_HASH
 import hub.TestClock
 import hub.auth.AuthService
 import hub.auth.authPlugins
@@ -11,12 +12,8 @@ import hub.db.connect
 import hub.db.scalar
 import hub.db.update
 import hub.http.plugins
-import hub.registry.RegistryClient
-import hub.registry.registryHttp
 import hub.skipTwoStepSetup
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -42,7 +39,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import java.nio.file.Path
 import java.sql.Connection
 import java.time.Instant
-import java.util.Base64
 import kotlin.io.path.readLines
 import kotlin.io.path.writeText
 import kotlin.test.Test
@@ -51,7 +47,7 @@ import kotlin.test.assertEquals
 private const val HUB_ORIGIN = "https://hub.tom-box.stream"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
-private const val HTPASSWD = $$"thomas:$2y$10$thomas\nminh:$2y$10$minh\nhub-bot:$2y$10$bot\n"
+private const val HTPASSWD = $$"thomas:$$RIGHT_HASH\nminh:$$RIGHT_HASH\nhub-bot:$2y$10$bot\n"
 private const val SEED =
     """
     INSERT INTO passkeys (credential_id, username, public_key, sign_count, nickname, created_at)
@@ -71,7 +67,6 @@ private const val MINH_FACTORS =
       (SELECT COUNT(*) FROM mfa_recovery_codes WHERE username = 'minh') || ' ' ||
       (SELECT COUNT(*) FROM passkeys WHERE username = 'minh')
     """
-private val ACCEPTED = listOf("thomas", "minh").map { "Basic " + Base64.getEncoder().encodeToString("$it:right".toByteArray()) }
 private val START = Instant.parse("2026-11-11T02:00:00Z")
 
 class AccountsTest {
@@ -88,17 +83,11 @@ class AccountsTest {
             Migrations.apply(database)
             skipTwoStepSetup(database)
             transaction(database) { (connection.connection as Connection).update(SEED) }
-            val htpasswd = dir.resolve("htpasswd").also { it.writeText(HTPASSWD) }
-            val engine =
-                MockEngine { request ->
-                    val right = request.headers[HttpHeaders.Authorization] in ACCEPTED
-                    respond("{}", if (right) HttpStatusCode.OK else HttpStatusCode.Unauthorized)
-                }
+            val htpasswd = Htpasswd(dir.resolve("htpasswd").also { it.writeText(HTPASSWD) })
             val db = Db(database)
             val clock = TestClock(START)
-            val registry = RegistryClient(registryHttp(engine, "0.5.0"), "http://registry:5000", "hub-bot", "bot-password")
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.tom-box.stream", clock)
-            val accounts = AccountsService(db, Htpasswd(htpasswd), setOf("thomas"), "hub-bot", clock)
+            val auth = AuthService(db, htpasswd, setOf("thomas"), setOf("hub-bot"), "registry.tom-box.stream", clock)
+            val accounts = AccountsService(db, htpasswd, setOf("thomas"), "hub-bot", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

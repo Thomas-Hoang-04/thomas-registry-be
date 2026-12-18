@@ -1,5 +1,6 @@
 package hub.auth
 
+import hub.RIGHT_HASH
 import hub.TestClock
 import hub.accounts.Htpasswd
 import hub.contract
@@ -8,11 +9,7 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
 import hub.http.plugins
-import hub.registry.RegistryClient
-import hub.registry.registryHttp
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -39,7 +36,6 @@ import java.nio.file.Path
 import java.sql.Connection
 import java.time.Duration
 import java.time.Instant
-import java.util.Base64
 import java.util.UUID
 import kotlin.io.path.writeText
 import kotlin.test.Test
@@ -48,14 +44,13 @@ import kotlin.test.assertEquals
 private const val HUB_ORIGIN = "https://hub.example.com"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
-private const val HTPASSWD = $$"thomas:$2y$10$a\nminh:$2y$10$b\nhub-bot:$2y$10$c\n"
+private const val HTPASSWD = $$"thomas:$$RIGHT_HASH\nminh:$$RIGHT_HASH\nhub-bot:$2y$10$c\n"
 private const val CHROME_ON_WINDOWS =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 private const val REGISTER_OPTIONS = "/api/auth/passkey/register/options"
 private const val LOGIN_OPTIONS = "/api/auth/passkey/login/options"
 private const val PASSWORD_REQUIRED = """{"code":"password_required","message":"Enter your password first"}"""
 private const val PASSKEY_FAILED = """{"code":"passkey_failed","message":"Couldn't sign in with this passkey"}"""
-private val ACCEPTED = listOf("thomas", "minh").map { "Basic " + Base64.getEncoder().encodeToString("$it:right".toByteArray()) }
 private val SAMSUNG_PASS = UUID.fromString("53414d53-554e-4700-0000-000000000000")
 private val NO_PROVIDER = UUID(0, 0)
 private val START = Instant.parse("2026-11-11T02:00:00Z")
@@ -71,16 +66,10 @@ class PasskeyTest {
         testApplication {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
-            val htpasswd = dir.resolve("htpasswd").also { it.writeText(HTPASSWD) }
-            val engine =
-                MockEngine { request ->
-                    val right = request.headers[HttpHeaders.Authorization] in ACCEPTED
-                    respond("{}", if (right) HttpStatusCode.OK else HttpStatusCode.Unauthorized)
-                }
+            val htpasswd = Htpasswd(dir.resolve("htpasswd").also { it.writeText(HTPASSWD) })
             val db = Db(database)
-            val registry = RegistryClient(registryHttp(engine, "0.5.0"), "http://registry:5000", "hub-bot", "bot-password")
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
-            val passkeys = PasskeyService(db, relyingParty(HUB_ORIGIN, PasskeyCredentials(db)), Htpasswd(htpasswd), auth, clock)
+            val auth = AuthService(db, htpasswd, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
+            val passkeys = PasskeyService(db, relyingParty(HUB_ORIGIN, PasskeyCredentials(db)), htpasswd, auth, clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

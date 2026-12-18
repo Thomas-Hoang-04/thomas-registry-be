@@ -9,6 +9,7 @@ import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
 import hub.db.update
+import hub.htpasswdOf
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
@@ -18,6 +19,7 @@ import hub.sync.FakeRegistry
 import hub.sync.INDEX
 import hub.sync.SINGLE
 import hub.sync.SyncService
+import hub.testSigner
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -66,11 +68,12 @@ class ImageTest {
             Migrations.apply(database)
             skipTwoStepSetup(database)
             val db = Db(database)
-            val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.3.0"), "http://registry:5000", "hub-bot", "bot-password")
+            val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.3.0"), "http://registry:5000", "hub-bot", testSigner)
             val clock = TestClock(Instant.parse("2026-11-12T02:00:00Z"))
             SyncService(db, registry, clock).run()
             write(OWNERS)
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
+            val auth =
+                AuthService(db, htpasswdOf(dir, "thomas", "minh", "alex"), setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

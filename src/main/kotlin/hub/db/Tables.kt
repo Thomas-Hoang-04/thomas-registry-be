@@ -57,6 +57,23 @@ object MfaRecoveryCodes : Table("mfa_recovery_codes") {
     val usedAt = text("used_at").nullable()
 }
 
+object AccessTokens : Table("access_tokens") {
+    val id = text("id")
+    val username = text("username")
+    val tokenHash = text("token_hash")
+    val scope = text("scope")
+    val expiresAt = text("expires_at").nullable()
+    val lastUsedAt = text("last_used_at").nullable()
+    val lastUsedAddr = text("last_used_addr").nullable()
+}
+
+object SystemAccounts : Table("system_accounts") {
+    val username = text("username")
+    val scopes = text("scopes")
+    val secretHash = text("secret_hash")
+    val lastUsedAt = text("last_used_at").nullable()
+}
+
 object Tags : Table("tags") {
     val repo = text("repo")
     val tag = text("tag")

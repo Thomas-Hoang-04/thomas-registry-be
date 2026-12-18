@@ -6,7 +6,6 @@ data class Config(
     val registryUrl: String,
     val registryPublicHost: String,
     val registryUser: String,
-    val registryPassword: String,
     val backendSubnet: String,
     val htpasswdPath: String,
     val dbPath: String,
@@ -20,6 +19,8 @@ data class Config(
     val sessionSignKey: String,
     val sessionEncryptKey: String,
     val mfaEncryptKey: String,
+    val tokenKeyPath: String,
+    val tokenCertPath: String,
     val zone: ZoneId,
 ) {
     companion object {
@@ -29,7 +30,6 @@ data class Config(
                 registryUrl = read("REGISTRY_URL"),
                 registryPublicHost = read("REGISTRY_PUBLIC_HOST"),
                 registryUser = read("REGISTRY_USER"),
-                registryPassword = read("REGISTRY_PASSWORD"),
                 backendSubnet = read("BACKEND_SUBNET"),
                 htpasswdPath = read("HTPASSWD_PATH"),
                 dbPath = read("DB_PATH"),
@@ -43,6 +43,8 @@ data class Config(
                 sessionSignKey = read("SESSION_SIGN_KEY"),
                 sessionEncryptKey = read("SESSION_ENCRYPT_KEY"),
                 mfaEncryptKey = read("MFA_ENCRYPT_KEY"),
+                tokenKeyPath = read("TOKEN_KEY_PATH"),
+                tokenCertPath = read("TOKEN_CERT_PATH"),
                 zone = ZoneId.of(read("TZ")),
             )
         }

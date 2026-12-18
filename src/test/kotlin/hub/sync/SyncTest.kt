@@ -8,6 +8,7 @@ import hub.db.scalar
 import hub.db.update
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.testSigner
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -39,7 +40,7 @@ class SyncTest {
     fun start() {
         database = connect(dir.resolve("hub.db").toString())
         Migrations.apply(database)
-        val client = RegistryClient(registryHttp(registry.engine, "0.3.0"), "http://registry:5000", "hub-bot", "bot-password")
+        val client = RegistryClient(registryHttp(registry.engine, "0.3.0"), "http://registry:5000", "hub-bot", testSigner)
         sync = SyncService(Db(database), client, clock)
     }
 

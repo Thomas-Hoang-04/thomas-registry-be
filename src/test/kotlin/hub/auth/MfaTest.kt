@@ -1,19 +1,15 @@
 package hub.auth
 
 import hub.TestClock
-import hub.accounts.Htpasswd
 import hub.contract
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
 import hub.db.update
+import hub.htpasswdOf
 import hub.http.plugins
-import hub.registry.RegistryClient
-import hub.registry.registryHttp
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respondOk
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -60,15 +56,8 @@ class MfaTest {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
             val db = Db(database)
-            val registry =
-                RegistryClient(
-                    registryHttp(MockEngine { respondOk("{}") }, "0.8.0"),
-                    "http://registry:5000",
-                    "hub-bot",
-                    "bot-password",
-                )
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
-            val htpasswd = Htpasswd(dir.resolve("htpasswd"))
+            val htpasswd = htpasswdOf(dir, "thomas", "minh")
+            val auth = AuthService(db, htpasswd, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             val passkeys = PasskeyService(db, relyingParty(HUB_ORIGIN, PasskeyCredentials(db)), htpasswd, auth, clock)
             application {
                 plugins(HUB_ORIGIN)

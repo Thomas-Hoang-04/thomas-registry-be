@@ -16,6 +16,7 @@ import hub.auth.mfaRoutes
 import hub.auth.passkeyRoutes
 import hub.auth.passwordRoutes
 import hub.auth.relyingParty
+import hub.auth.secondStepRoutes
 import hub.catalog.CatalogService
 import hub.catalog.ImageService
 import hub.catalog.OverviewService
@@ -49,12 +50,17 @@ import hub.system.SystemService
 import hub.system.lastGc
 import hub.system.syncRoutes
 import hub.system.systemRoutes
+import hub.tokens.TokenService
+import hub.tokens.TokenSigner
+import hub.tokens.tokenRoutes
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.routing.routing
+import java.net.URI
 import java.time.Clock
 import kotlin.io.path.Path
+import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -77,18 +83,26 @@ fun main() {
     val db = Db(dbConn)
     val clock = Clock.systemUTC()
 
+    val signer =
+        TokenSigner(
+            Path(conf.tokenKeyPath).readText(),
+            Path(conf.tokenCertPath).readText(),
+            conf.registryPublicHost,
+            clock,
+        )
     val registry =
         RegistryClient(
             registryHttp(CIO.create(), version),
             conf.registryUrl,
             conf.registryUser,
-            conf.registryPassword,
+            signer,
         )
+    val htpasswd = Htpasswd(Path(conf.htpasswdPath))
 
     val auth =
         AuthService(
             db,
-            registry,
+            htpasswd,
             conf.hubAdmins,
             setOf(conf.registryUser),
             conf.registryPublicHost,
@@ -116,9 +130,8 @@ fun main() {
             sync::stale,
         ) { lastGc(Path(conf.gcStateDir)) }
 
-    val htpasswd = Htpasswd(Path(conf.htpasswdPath))
     val accounts = AccountsService(db, htpasswd, conf.hubAdmins, conf.registryUser, clock)
-    val pwds = PasswordService(db, registry, htpasswd, clock)
+    val pwds = PasswordService(db, htpasswd, clock)
     val passkeys =
         PasskeyService(
             db,
@@ -131,6 +144,16 @@ fun main() {
     val sealer = Sealer(conf.mfaEncryptKey.hexToByteArray())
     val mfa = MfaService(db, sealer, clock)
     val mfaCf = SecondStep(db, sealer, auth, passkeys, clock)
+
+    val tokens =
+        TokenService(
+            db,
+            htpasswd,
+            signer,
+            setOf(conf.registryUser),
+            URI(conf.hubOrigin).host,
+            clock,
+        )
 
     val workers = workerScope()
     val queue = IndexQueue(workers, sync::repo)
@@ -153,6 +176,7 @@ fun main() {
     workers.every(PRUNE_EVERY) {
         auth.prune()
         passkeys.prune()
+        tokens.prune()
     }
     val manualSync = ManualSync(db, clock) { queue.add(sync::run) }
 
@@ -167,9 +191,12 @@ fun main() {
         routing {
             authRoutes(auth)
             accountRoutes(accounts)
+
             passwordRoutes(pwds)
             mfaRoutes(mfa)
             passkeyRoutes(passkeys)
+            secondStepRoutes(mfaCf)
+            tokenRoutes(tokens)
 
             systemRoutes(system)
             catalogRoutes(catalog)

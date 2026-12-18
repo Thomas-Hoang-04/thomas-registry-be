@@ -7,13 +7,10 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
 import hub.db.update
+import hub.htpasswdOf
 import hub.http.ApiException
 import hub.http.plugins
-import hub.registry.RegistryClient
-import hub.registry.registryHttp
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -41,7 +38,6 @@ import kotlin.test.assertFailsWith
 private const val HUB_ORIGIN = "https://hub.example.com"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
-private const val RIGHT = "Basic dGhvbWFzOnJpZ2h0"
 private val START = Instant.parse("2026-11-11T02:00:00Z")
 private const val SYSTEM_ACCOUNT = """{"code":"system_account","message":"System accounts can't sign in to the hub"}"""
 
@@ -55,20 +51,13 @@ class AuthTest {
     private val clock = TestClock(START)
     private lateinit var database: Database
     private lateinit var service: AuthService
-    private var asked = 0
 
     private fun hub(test: suspend ApplicationTestBuilder.() -> Unit) =
         testApplication {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
-            val engine =
-                MockEngine { request ->
-                    asked++
-                    val right = request.headers.getAll(HttpHeaders.Authorization) == listOf(RIGHT)
-                    respond("{}", if (right) HttpStatusCode.OK else HttpStatusCode.Unauthorized)
-                }
-            val registry = RegistryClient(registryHttp(engine, "0.2.0"), "http://registry:5000", "hub-bot", "bot-password")
-            service = AuthService(Db(database), registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
+            val htpasswd = htpasswdOf(dir, "thomas", "hub-bot")
+            service = AuthService(Db(database), htpasswd, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, service)
@@ -194,14 +183,13 @@ class AuthTest {
         }
 
     @Test
-    fun `a system account is refused before the registry is asked, right password or wrong`() =
+    fun `a system account is refused before its password is checked, right password or wrong`() =
         hub {
             for (password in listOf("right", "wrong")) {
                 val response = client.login(password, username = "hub-bot")
                 assertEquals(HttpStatusCode.Forbidden, response.status)
                 assertEquals(SYSTEM_ACCOUNT, response.bodyAsText())
             }
-            assertEquals(0, asked)
             val passkey = assertFailsWith<ApiException> { service.startSession("hub-bot", passwordEntered = false) }
             assertEquals("system_account", passkey.code)
             assertEquals("0", count("SELECT COUNT(*) FROM sessions"))

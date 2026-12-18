@@ -17,3 +17,8 @@ private val encoder = BCryptPasswordEncoder(BCryptPasswordEncoder.BCryptVersion.
 fun newPassword() = String(CharArray(PASSWORD_LENGTH) { ALPHABET[random.nextInt(ALPHABET.size)] })
 
 fun bcrypt(password: String): String = encoder.encode(password)!!
+
+fun passwordMatches(
+    password: String,
+    hash: String,
+) = encoder.matches(password, hash)

@@ -1,4 +1,5 @@
 ALTER TABLE sessions ADD COLUMN mfa_setup INTEGER NOT NULL DEFAULT 0;
+DELETE FROM sessions;
 
 CREATE TABLE mfa_totp (
     username TEXT PRIMARY KEY,

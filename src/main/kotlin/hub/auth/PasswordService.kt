@@ -6,7 +6,6 @@ import hub.db.Activity
 import hub.db.Db
 import hub.db.Sessions
 import hub.http.ApiException
-import hub.registry.RegistryClient
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -24,7 +23,6 @@ private val NEW_PASSWORD = Regex("[ -~]{12,72}")
 
 class PasswordService(
     private val db: Db,
-    private val registry: RegistryClient,
     private val htpasswd: Htpasswd,
     private val clock: Clock,
 ) {
@@ -68,7 +66,7 @@ class PasswordService(
         sessionId: String,
         password: String,
     ) {
-        if (registry.accepts(user.name, password)) return
+        if (htpasswd.accepts(user.name, password)) return
         val session = sessionHash(sessionId)
         val ended =
             db.write {

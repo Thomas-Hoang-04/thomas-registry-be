@@ -6,7 +6,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.basicAuth
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.head
@@ -28,8 +28,9 @@ class LiveClient(
 ) {
     private val http = HttpClient(CIO) { install(UserAgent) { agent = DOCKER_AGENT } }
     private lateinit var index: String
+    lateinit var token: String
 
-    private fun HttpRequestBuilder.thomas() = basicAuth("thomas", THOMAS_PASSWORD)
+    private fun HttpRequestBuilder.thomas() = bearerAuth(token)
 
     private fun digest(bytes: ByteArray) = "sha256:" + MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
 

@@ -4,6 +4,7 @@ import hub.contract
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
+import hub.testSigner
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
@@ -26,7 +27,7 @@ class HealthTest {
                 registryHttp(MockEngine { respond("{}", registryStatus) }, "0.2.0"),
                 "http://registry:5000",
                 "hub-bot",
-                "bot-password",
+                testSigner,
             )
         application {
             plugins(HUB_ORIGIN)

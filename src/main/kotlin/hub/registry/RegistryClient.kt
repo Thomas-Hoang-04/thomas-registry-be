@@ -1,9 +1,11 @@
 package hub.registry
 
 import hub.http.ApiException
+import hub.tokens.Access
+import hub.tokens.TokenSigner
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.basicAuth
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.statement.HttpResponse
@@ -19,6 +21,7 @@ import java.io.IOException
 private const val MAX_REQUESTS = 8
 private const val PAGE_SIZE = 100
 private val NEXT = Regex("""<([^>]+)>; rel="next"""")
+private val CATALOG = listOf(Access("registry", "catalog", listOf("*")))
 private val json = Json { ignoreUnknownKeys = true }
 
 class RegistryUnavailable : ApiException(HttpStatusCode.ServiceUnavailable, "registry_unavailable", "The registry is unavailable")
@@ -27,21 +30,19 @@ class RegistryClient(
     private val http: HttpClient,
     private val base: String,
     private val user: String,
-    private val password: String,
+    private val signer: TokenSigner,
 ) {
     private val gate = Semaphore(MAX_REQUESTS)
 
-    suspend fun ping(): Boolean = send("/v2/").status == HttpStatusCode.OK
+    suspend fun ping(): Boolean = send("/v2/", emptyList()).status == HttpStatusCode.OK
 
-    suspend fun accepts(
-        username: String,
-        secret: String,
-    ): Boolean = send("/v2/", username, secret).status == HttpStatusCode.OK
-
-    suspend fun repositories(): List<String> = paged("/v2/_catalog?n=$PAGE_SIZE") { json.decodeFromString<Catalog>(it).repositories }
+    suspend fun repositories(): List<String> =
+        paged("/v2/_catalog?n=$PAGE_SIZE", CATALOG) {
+            json.decodeFromString<Catalog>(it).repositories
+        }
 
     suspend fun tags(repo: String): List<String> =
-        paged("/v2/$repo/tags/list?n=$PAGE_SIZE") {
+        paged("/v2/$repo/tags/list?n=$PAGE_SIZE", pull(repo)) {
             json.decodeFromString<TagList>(it).tags.orEmpty()
         }
 
@@ -49,7 +50,7 @@ class RegistryClient(
         repo: String,
         tag: String,
     ): String? =
-        send("/v2/$repo/manifests/$tag") {
+        send("/v2/$repo/manifests/$tag", pull(repo)) {
             method = HttpMethod.Head
             header(HttpHeaders.Accept, MediaTypes.MANIFESTS)
         }.takeIf { it.status == HttpStatusCode.OK }?.headers?.get("Docker-Content-Digest")
@@ -58,39 +59,43 @@ class RegistryClient(
         repo: String,
         digest: String,
     ): Manifest {
-        val response = send("/v2/$repo/manifests/$digest") { header(HttpHeaders.Accept, MediaTypes.MANIFESTS) }
+        val response = send("/v2/$repo/manifests/$digest", pull(repo)) { header(HttpHeaders.Accept, MediaTypes.MANIFESTS) }
         return json.decodeFromString<Manifest>(response.bodyAsText()).copy(mediaType = response.headers[HttpHeaders.ContentType]!!)
     }
 
     suspend fun config(
         repo: String,
         digest: String,
-    ): ImageConfig = json.decodeFromString(send("/v2/$repo/blobs/$digest").bodyAsText())
+    ): ImageConfig = json.decodeFromString(send("/v2/$repo/blobs/$digest", pull(repo)).bodyAsText())
 
     suspend fun untag(
         repo: String,
         tag: String,
-    ) = delete("/v2/$repo/manifests/$tag")
+    ) = delete(repo, "/v2/$repo/manifests/$tag")
 
     suspend fun deleteManifest(
         repo: String,
         digest: String,
-    ) = delete("/v2/$repo/manifests/$digest")
+    ) = delete(repo, "/v2/$repo/manifests/$digest")
 
-    private suspend fun delete(path: String) {
-        val status = send(path) { method = HttpMethod.Delete }.status
+    private suspend fun delete(
+        repo: String,
+        path: String,
+    ) {
+        val status = send(path, listOf(Access("repository", repo, listOf("delete")))) { method = HttpMethod.Delete }.status
         check(status == HttpStatusCode.Accepted) { "The registry answered $status to DELETE $path" }
     }
 
     private suspend fun paged(
         first: String,
+        access: List<Access>,
         items: (String) -> List<String>,
     ): List<String> {
         val all = mutableListOf<String>()
         var path: String? = first
         while (path != null) {
-            val response = send(path)
-            check(response.status != HttpStatusCode.Unauthorized) { "The registry refused $user: check REGISTRY_PASSWORD" }
+            val response = send(path, access)
+            check(response.status != HttpStatusCode.Unauthorized) { "The registry doesn't trust $user's token: check auth/token.pem" }
             all += items(response.bodyAsText())
             path = NEXT.find(response.headers[HttpHeaders.Link].orEmpty())?.groupValues?.get(1)
         }
@@ -99,15 +104,14 @@ class RegistryClient(
 
     private suspend fun send(
         path: String,
-        username: String = user,
-        secret: String = password,
+        access: List<Access>,
         configure: HttpRequestBuilder.() -> Unit = {},
     ): HttpResponse =
         gate.withPermit {
             val response =
                 try {
                     http.request("$base$path") {
-                        basicAuth(username, secret)
+                        bearerAuth(signer.sign(user, access))
                         configure()
                     }
                 } catch (_: IOException) {
@@ -117,3 +121,5 @@ class RegistryClient(
             response
         }
 }
+
+private fun pull(repo: String) = listOf(Access("repository", repo, listOf("pull")))

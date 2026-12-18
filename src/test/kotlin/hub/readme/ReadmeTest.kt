@@ -10,12 +10,14 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
 import hub.db.update
+import hub.htpasswdOf
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
 import hub.skipTwoStepSetup
 import hub.sync.FakeRegistry
 import hub.sync.SyncService
+import hub.testSigner
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -79,10 +81,11 @@ class ReadmeTest {
             Migrations.apply(database)
             skipTwoStepSetup(database)
             val db = Db(database)
-            val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.7.0"), "http://registry:5000", "hub-bot", "bot-password")
+            val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.7.0"), "http://registry:5000", "hub-bot", testSigner)
             SyncService(db, registry, clock).run()
             write(MINH_PUSHED_TOOL)
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
+            val auth =
+                AuthService(db, htpasswdOf(dir, "thomas", "minh", "kim"), setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

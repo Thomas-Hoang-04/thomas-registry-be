@@ -1,13 +1,13 @@
 package hub
 
 import hub.accounts.AccountsService
-import hub.accounts.Htpasswd
 import hub.auth.AuthService
 import hub.auth.User
 import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
+import hub.db.update
 import hub.deletion.DeletionService
 import hub.events.BotRules
 import hub.events.EventService
@@ -16,12 +16,15 @@ import hub.events.TRIVY_AGENT
 import hub.events.eventPlugins
 import hub.events.eventRoutes
 import hub.http.ApiException
+import hub.http.RegistryRefusal
 import hub.http.TagsChanged
 import hub.registry.RegistryClient
 import hub.registry.hubAgent
 import hub.registry.registryHttp
 import hub.sync.IndexQueue
 import hub.sync.SyncService
+import hub.tokens.Access
+import hub.tokens.TokenService
 import io.ktor.client.engine.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
@@ -38,7 +41,6 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.io.TempDir
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.Testcontainers
-import org.testcontainers.utility.MountableFile
 import java.nio.file.Path
 import java.sql.Connection
 import java.time.Clock
@@ -50,7 +52,11 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val VERSION = "0.3.0"
 private const val REPO = "team/app"
-private const val HTPASSWD_PATH = "/etc/distribution/htpasswd"
+private const val TWO_STEP =
+    """
+    INSERT INTO mfa_totp (username, secret_enc, last_step, created_at) VALUES ('thomas', x'00', 1, '2026-12-26T00:00:00Z');
+    INSERT INTO mfa_recovery_codes (username, code_hash) VALUES ('thomas', 'a');
+    """
 private val WAIT = 30.seconds
 private val POLL = 200.milliseconds
 
@@ -61,6 +67,10 @@ class LiveRegistryTest {
     private lateinit var database: Database
 
     private fun read(sql: String): String = transaction(database) { (connection.connection as Connection).scalar(sql) }
+
+    private fun write(
+        @Suppress("SameParameterValue") sql: String,
+    ) = transaction(database) { (connection.connection as Connection).update(sql) }
 
     private suspend fun until(
         sql: String,
@@ -101,13 +111,16 @@ class LiveRegistryTest {
             liveRegistry(port).use { registry ->
                 registry.start()
                 val base = "http://${registry.host}:${registry.getMappedPort(REGISTRY_PORT)}"
-                val client = RegistryClient(registryHttp(CIO.create(), VERSION), base, "hub-bot", BOT_PASSWORD)
+                val client = RegistryClient(registryHttp(CIO.create(), VERSION), base, "hub-bot", testSigner)
                 sync = SyncService(db, client, Clock.systemUTC())
-                val auth = AuthService(db, client, emptySet(), setOf("hub-bot"), "registry.example.com", Clock.systemUTC())
-                val docker = LiveClient(base)
+                val htpasswd = htpasswdOf(dir, "thomas")
+                val auth = AuthService(db, htpasswd, emptySet(), setOf("hub-bot"), "registry.example.com", Clock.systemUTC())
+                val tokens = TokenService(db, htpasswd, testSigner, setOf("hub-bot"), "hub.example.com", Clock.systemUTC())
+                val push = tokens.issue("thomas", "right", listOf("repository:$REPO:pull,push"), "test").token
+                val docker = LiveClient(base).apply { token = push }
 
-                assertFailsWith<ApiException> { auth.signIn("thomas", "wrong-password") }
-                auth.signIn("thomas", THOMAS_PASSWORD)
+                assertFailsWith<ApiException> { auth.signIn("thomas", "wrong") }
+                auth.signIn("thomas", "right")
 
                 val index = docker.push(REPO, "1.0")
                 until("SELECT COUNT(*) FROM image_platforms WHERE index_digest = '$index'", "3")
@@ -130,15 +143,14 @@ class LiveRegistryTest {
                 assertEquals("0", read("SELECT pull_count FROM repo_images WHERE repo = '$REPO' AND digest = '$index'"))
                 assertEquals("0", read("SELECT COUNT(*) FROM activity WHERE actor = 'hub-bot'"))
 
+                docker.token = testSigner.sign("thomas", listOf(Access("repository", REPO, listOf("delete"))))
                 docker.untag(REPO, "marker")
+                docker.token = push
                 until("SELECT COUNT(*) FROM activity WHERE action = 'delete'", "1")
                 assertEquals("marker", read("SELECT tag FROM activity WHERE action = 'delete' AND digest IS NULL"))
 
-                val htpasswd = dir.resolve("htpasswd")
-                registry.copyFileFromContainer(HTPASSWD_PATH, htpasswd.toString())
-                val accounts = AccountsService(db, Htpasswd(htpasswd), emptySet(), "hub-bot", Clock.systemUTC())
+                val accounts = AccountsService(db, htpasswd, emptySet(), "hub-bot", Clock.systemUTC())
                 val dan = accounts.add(User("thomas", true), "dan")
-                registry.copyFileToContainer(MountableFile.forHostPath(htpasswd), HTPASSWD_PATH)
                 auth.signIn(dan.username, dan.password)
                 assertEquals("1", read("SELECT COUNT(*) FROM activity WHERE action = 'sign_in' AND actor = 'dan'"))
 
@@ -162,6 +174,10 @@ class LiveRegistryTest {
                             "(SELECT action FROM activity WHERE action IN ('remove_tag', 'delete_image') ORDER BY id)",
                     ),
                 )
+
+                write(TWO_STEP)
+                val refused = assertFailsWith<RegistryRefusal> { tokens.issue("thomas", "right", listOf("repository:$REPO:pull"), "test") }
+                assertEquals("UNAUTHORIZED", refused.code)
             }
             server.stop()
             scope.cancel()

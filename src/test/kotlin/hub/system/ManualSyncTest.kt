@@ -8,11 +8,9 @@ import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
+import hub.htpasswdOf
 import hub.http.plugins
-import hub.registry.RegistryClient
-import hub.registry.registryHttp
 import hub.skipTwoStepSetup
-import hub.sync.FakeRegistry
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -62,9 +60,8 @@ class ManualSyncTest {
             Migrations.apply(database)
             skipTwoStepSetup(database)
             val db = Db(database)
-            val registry = RegistryClient(registryHttp(FakeRegistry().engine, "0.6.0"), "http://registry:5000", "hub-bot", "bot-password")
             val clock = TestClock(Instant.parse("2026-11-12T07:00:00Z"))
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
+            val auth = AuthService(db, htpasswdOf(dir, "thomas", "minh"), setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             var started = 0
             application {
                 plugins(HUB_ORIGIN)

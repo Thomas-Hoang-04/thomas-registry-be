@@ -10,7 +10,6 @@ private val ENV =
         "REGISTRY_URL" to "http://registry:5000",
         "REGISTRY_PUBLIC_HOST" to "registry.example.com",
         "REGISTRY_USER" to "hub-bot",
-        "REGISTRY_PASSWORD" to "bot-password",
         "BACKEND_SUBNET" to "172.28.0.0/24",
         "HTPASSWD_PATH" to "/auth/htpasswd",
         "DB_PATH" to "/data/hub.db",
@@ -24,6 +23,8 @@ private val ENV =
         "SESSION_SIGN_KEY" to "sign-key",
         "SESSION_ENCRYPT_KEY" to "encrypt-key",
         "MFA_ENCRYPT_KEY" to "mfa-key",
+        "TOKEN_KEY_PATH" to "/keys/token.key",
+        "TOKEN_CERT_PATH" to "/auth/token.pem",
         "TZ" to "Asia/Ho_Chi_Minh",
     )
 

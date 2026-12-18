@@ -20,6 +20,14 @@ class Htpasswd(
 
     fun users(): List<String> = read().keys.toList()
 
+    suspend fun accepts(
+        user: String,
+        password: String,
+    ): Boolean {
+        val hash = read()[user] ?: return false
+        return withContext(Dispatchers.Default) { passwordMatches(password, hash) }
+    }
+
     suspend fun update(change: (MutableMap<String, String>) -> Unit): Path =
         lock.withLock {
             val lines = read()

@@ -4,6 +4,7 @@ import hub.registry.RegistryClient
 import hub.registry.registryHttp
 import hub.system.SystemService
 import hub.system.systemRoutes
+import hub.testSigner
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
@@ -33,7 +34,7 @@ class EngineTest {
                 registryHttp(MockEngine { respondOk("{}") }, "0.7.2"),
                 "http://registry:5000",
                 "hub-bot",
-                "bot-password",
+                testSigner,
             )
         val server =
             embeddedServer(Netty, configure = { h2cConnector(0) }) {

@@ -1,5 +1,6 @@
 package hub.auth
 
+import hub.RIGHT_HASH
 import hub.TestClock
 import hub.accounts.Htpasswd
 import hub.db.Db
@@ -7,12 +8,8 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
 import hub.http.plugins
-import hub.registry.RegistryClient
-import hub.registry.registryHttp
 import hub.skipTwoStepSetup
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -43,8 +40,7 @@ import kotlin.test.assertEquals
 private const val HUB_ORIGIN = "https://hub.tom-box.stream"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
-private const val RIGHT = "Basic dGhvbWFzOnJpZ2h0"
-private const val HTPASSWD = $$"thomas:$2y$10$old\nhub-bot:$2y$10$bot\n"
+private const val HTPASSWD = $$"thomas:$$RIGHT_HASH\nhub-bot:$2y$10$bot\n"
 private const val NEW_PASSWORD = "correct-horse-battery"
 private const val HOME = "203.0.113.7"
 private const val ELSEWHERE = "198.51.100.9"
@@ -64,16 +60,10 @@ class PasswordTest {
             database = connect(dir.resolve("hub.db").toString())
             Migrations.apply(database)
             skipTwoStepSetup(database)
-            val htpasswd = dir.resolve("htpasswd").also { it.writeText(HTPASSWD) }
-            val engine =
-                MockEngine { request ->
-                    val right = request.headers.getAll(HttpHeaders.Authorization) == listOf(RIGHT)
-                    respond("{}", if (right) HttpStatusCode.OK else HttpStatusCode.Unauthorized)
-                }
+            val htpasswd = Htpasswd(dir.resolve("htpasswd").also { it.writeText(HTPASSWD) })
             val db = Db(database)
-            val registry = RegistryClient(registryHttp(engine, "0.5.0"), "http://registry:5000", "hub-bot", "bot-password")
-            val auth = AuthService(db, registry, setOf("thomas"), setOf("hub-bot"), "registry.tom-box.stream", clock)
-            val passwords = PasswordService(db, registry, Htpasswd(htpasswd), clock)
+            val auth = AuthService(db, htpasswd, setOf("thomas"), setOf("hub-bot"), "registry.tom-box.stream", clock)
+            val passwords = PasswordService(db, htpasswd, clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)

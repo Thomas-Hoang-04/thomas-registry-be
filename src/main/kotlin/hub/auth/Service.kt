@@ -1,11 +1,11 @@
 package hub.auth
 
+import hub.accounts.Htpasswd
 import hub.db.Activity
 import hub.db.Db
 import hub.db.Passkeys
 import hub.db.Sessions
 import hub.http.ApiException
-import hub.registry.RegistryClient
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -32,7 +32,7 @@ sealed interface SignIn {
 
 class AuthService(
     private val db: Db,
-    private val registry: RegistryClient,
+    private val htpasswd: Htpasswd,
     private val admins: Set<String>,
     private val systemAccounts: Set<String>,
     private val registryHost: String,
@@ -45,7 +45,7 @@ class AuthService(
         password: String,
     ): SignIn {
         refuseSystem(username)
-        if (!registry.accepts(username, password)) {
+        if (!htpasswd.accepts(username, password)) {
             throw ApiException(HttpStatusCode.Unauthorized, "wrong_credentials", "Wrong username or password")
         }
         val methods = db.read { secondSteps(username) }

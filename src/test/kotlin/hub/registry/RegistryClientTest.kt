@@ -1,5 +1,6 @@
 package hub.registry
 
+import hub.testSigner
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -10,7 +11,11 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
+import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,8 +31,18 @@ private const val SINGLE =
         "config":{"mediaType":"application/vnd.docker.container.image.v1+json","digest":"sha256:cccc","size":1472},
         "layers":[{"mediaType":"application/vnd.docker.image.rootfs.diff.tar.gzip","digest":"sha256:dddd","size":3408729}]}"""
 
+private const val PULL = """hub-bot [{"type":"repository","name":"team/app","actions":["pull"]}]"""
+private const val CATALOG = """hub-bot [{"type":"registry","name":"catalog","actions":["*"]}]"""
+private const val DELETE = """hub-bot [{"type":"repository","name":"team/app","actions":["delete"]}]"""
+
 private fun client(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
-    RegistryClient(registryHttp(MockEngine(handler), "0.2.0"), "http://registry:5000", "hub-bot", "bot-password")
+    RegistryClient(registryHttp(MockEngine(handler), "0.2.0"), "http://registry:5000", "hub-bot", testSigner)
+
+private fun access(request: HttpRequestData): String {
+    val token = request.headers[HttpHeaders.Authorization]!!.removePrefix("Bearer ")
+    val claims = Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(token.split(".")[1]))).jsonObject
+    return "${claims.getValue("sub").jsonPrimitive.content} ${claims.getValue("access")}"
+}
 
 class RegistryClientTest {
     @Test
@@ -52,12 +67,12 @@ class RegistryClientTest {
         }
 
     @Test
-    fun `sends hub-bot's credentials, the user agent and all four manifest types`() =
+    fun `sends a hub-bot pull token, the user agent and all four manifest types`() =
         runTest {
             val registry =
                 client { request ->
                     assertEquals(HttpMethod.Head, request.method)
-                    assertEquals(listOf("Basic aHViLWJvdDpib3QtcGFzc3dvcmQ="), request.headers.getAll(HttpHeaders.Authorization))
+                    assertEquals(PULL, access(request))
                     assertEquals("thomas-hub/0.2.0", request.headers[HttpHeaders.UserAgent])
                     assertEquals(MediaTypes.MANIFESTS, request.headers[HttpHeaders.Accept])
                     respond("", headers = headersOf("Docker-Content-Digest", DIGEST))
@@ -92,19 +107,18 @@ class RegistryClientTest {
         }
 
     @Test
-    fun `checks a user's own credentials`() =
+    fun `asks for the catalog, a delete and the ping each with its own token`() =
         runTest {
+            val asked = mutableListOf<String>()
             val registry =
                 client { request ->
-                    when (request.headers.getAll(HttpHeaders.Authorization)) {
-                        listOf("Basic dGhvbWFzOnJpZ2h0") -> respond("{}")
-                        listOf("Basic aHViLWJvdDpib3QtcGFzc3dvcmQ=") -> respond("{}")
-                        else -> respond("", HttpStatusCode.Unauthorized)
-                    }
+                    asked += access(request)
+                    respond("""{"repositories":[]}""", HttpStatusCode.Accepted)
                 }
-            assertEquals(true, registry.accepts("thomas", "right"))
-            assertEquals(false, registry.accepts("thomas", "wrong"))
-            assertEquals(true, registry.ping())
+            registry.repositories()
+            registry.untag("team/app", "old")
+            registry.ping()
+            assertEquals(listOf(CATALOG, DELETE, "hub-bot []"), asked)
         }
 
     @Test
@@ -132,10 +146,10 @@ class RegistryClientTest {
         }
 
     @Test
-    fun `a refused hub-bot password is named`() =
+    fun `a refused hub-bot token is named`() =
         runTest {
             val registry = client { respond("""{"errors":[{"code":"UNAUTHORIZED"}]}""", HttpStatusCode.Unauthorized) }
             val error = assertFailsWith<IllegalStateException> { registry.repositories() }
-            assertEquals("The registry refused hub-bot: check REGISTRY_PASSWORD", error.message)
+            assertEquals("The registry doesn't trust hub-bot's token: check auth/token.pem", error.message)
         }
 }

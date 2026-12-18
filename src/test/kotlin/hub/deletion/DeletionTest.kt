@@ -10,6 +10,7 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
 import hub.db.update
+import hub.htpasswdOf
 import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
@@ -17,6 +18,7 @@ import hub.skipTwoStepSetup
 import hub.sync.FakeRegistry
 import hub.sync.INDEX
 import hub.sync.SyncService
+import hub.testSigner
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.header
@@ -71,11 +73,11 @@ class DeletionTest {
             skipTwoStepSetup(database)
             val db = Db(database)
             registry = FakeRegistry()
-            val client = RegistryClient(registryHttp(registry.engine, "0.6.0"), "http://registry:5000", "hub-bot", "bot-password")
+            val client = RegistryClient(registryHttp(registry.engine, "0.6.0"), "http://registry:5000", "hub-bot", testSigner)
             val clock = TestClock(Instant.parse("2026-11-12T05:00:00Z"))
             SyncService(db, client, clock).run()
             transaction(database) { (connection.connection as Connection).update(OWNERS) }
-            val auth = AuthService(db, client, setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
+            val auth = AuthService(db, htpasswdOf(dir, "thomas", "minh"), setOf("thomas"), setOf("hub-bot"), "registry.example.com", clock)
             application {
                 plugins(HUB_ORIGIN)
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)
