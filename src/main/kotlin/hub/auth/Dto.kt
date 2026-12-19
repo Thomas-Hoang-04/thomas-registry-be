@@ -79,6 +79,12 @@ data class Mfa(
     val totpSince: String?,
     val passkeyCount: Int,
     val recoveryCodesLeft: Int,
+    val defaultMethod: String?,
+)
+
+@Serializable
+data class DefaultMethod(
+    val method: String,
 )
 
 @Serializable

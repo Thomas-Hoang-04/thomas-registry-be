@@ -76,4 +76,4 @@ private fun CookieSessionBuilder<*>.harden(
 
 private fun notSignedIn() = ApiException(HttpStatusCode.Unauthorized, "not_signed_in", "Sign in first")
 
-private fun setupRequired() = ApiException(HttpStatusCode.Forbidden, "mfa_setup_required", "Set up two-step sign-in first")
+private fun setupRequired() = ApiException(HttpStatusCode.Forbidden, "mfa_setup_required", "Set up multi-factor authentication first")

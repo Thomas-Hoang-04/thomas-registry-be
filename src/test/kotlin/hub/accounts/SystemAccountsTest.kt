@@ -128,9 +128,17 @@ class SystemAccountsTest {
         }
 
     private suspend fun HttpResponse.access(): List<String> {
-        val token = Json.parseToJsonElement(bodyAsText()).jsonObject.getValue("token").jsonPrimitive.content
+        val token =
+            Json
+                .parseToJsonElement(bodyAsText())
+                .jsonObject
+                .getValue("token")
+                .jsonPrimitive.content
         val claims = Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(token.split(".")[1]))).jsonObject
-        return Json.decodeFromString<List<Access>>(claims.getValue("access").toString()).map { "${it.name}:${it.actions.joinToString(",")}" }
+        return Json
+            .decodeFromString<List<Access>>(
+                claims.getValue("access").toString(),
+            ).map { "${it.name}:${it.actions.joinToString(",")}" }
     }
 
     private fun sql(query: String) = transaction(database) { (connection.connection as Connection).scalar(query) }
@@ -161,7 +169,11 @@ class SystemAccountsTest {
             assertEquals(List(3) { TAKEN }, taken.map { it.bodyAsText() })
             assertEquals(List(3) { 409 }, taken.map { it.status.value })
 
-            val people = listOf("ci-test", "hub-bot").map { client.send(HttpMethod.Post, "/api/accounts", thomas, """{"username":"$it"}""") }
+            val people =
+                listOf(
+                    "ci-test",
+                    "hub-bot",
+                ).map { client.send(HttpMethod.Post, "/api/accounts", thomas, """{"username":"$it"}""") }
             assertEquals(List(2) { TAKEN }, people.map { it.bodyAsText() })
         }
 

@@ -15,6 +15,7 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.sessions.clear
 import io.ktor.server.sessions.get
@@ -111,6 +112,10 @@ fun Route.mfaRoutes(service: MfaService) {
             get { call.respond(service.status(call.user())) }
             delete {
                 service.turnOff(call.user(), call.sessionId())
+                call.respond(HttpStatusCode.NoContent)
+            }
+            put("/default") {
+                service.setDefault(call.user(), call.receive<DefaultMethod>().method)
                 call.respond(HttpStatusCode.NoContent)
             }
             post("/recovery-codes") { call.respond(service.newCodes(call.user(), call.sessionId())) }

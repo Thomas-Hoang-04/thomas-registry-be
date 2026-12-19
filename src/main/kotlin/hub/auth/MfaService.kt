@@ -12,6 +12,7 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Clock
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
@@ -47,6 +48,7 @@ class MfaService(
                         .where { (MfaRecoveryCodes.username eq name) and MfaRecoveryCodes.usedAt.isNull() }
                         .count()
                         .toInt(),
+                defaultMethod = secondSteps(name).firstOrNull(),
             )
         }
 
@@ -103,6 +105,16 @@ class MfaService(
     ): NewCodes {
         requireRecentPassword(db, clock, sessionId)
         return NewCodes(db.write { replaceCodes(user.name) })
+    }
+
+    suspend fun setDefault(
+        user: User,
+        method: String,
+    ) {
+        db.write {
+            if (method !in factors(user.name)) throw ApiException(HttpStatusCode.BadRequest, "bad_request", "Bad request")
+            MfaTotp.update({ MfaTotp.username eq user.name }) { it[passkeyFirst] = method == "passkey" }
+        }
     }
 
     suspend fun turnOff(

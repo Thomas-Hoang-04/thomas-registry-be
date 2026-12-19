@@ -57,11 +57,12 @@ class AccountsService(
         return db
             .read {
                 val machines = SystemAccounts.selectAll().associateBy { it[SystemAccounts.username] }
-                val names = buildList {
-                    addAll(people)
-                    add(this@AccountsService.bot)
-                    addAll(machines.keys)
-                }
+                val names =
+                    buildList {
+                        addAll(people)
+                        add(this@AccountsService.bot)
+                        addAll(machines.keys)
+                    }
                 val stats = rows(STATS, Json.encodeToString(names)) { Stats(it.getString(1), it.getInt(2), it.getInt(3), it.getString(4)) }
                 stats.map { account(me, it, machines[it.name]) }
             }.sortedWith(compareBy({ ROLE_ORDER.indexOf(it.role) }, { it.username != bot }, { it.username }))

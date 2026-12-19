@@ -5,7 +5,8 @@ CREATE TABLE mfa_totp (
     username TEXT PRIMARY KEY,
     secret_enc BLOB NOT NULL,
     last_step INTEGER NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    passkey_first INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE mfa_recovery_codes (

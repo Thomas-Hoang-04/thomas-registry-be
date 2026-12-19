@@ -38,8 +38,9 @@ private const val HUB_ORIGIN = "https://hub.example.com"
 private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
 private const val MFA = "/api/auth/mfa"
-private const val OFF = """{"enabled":false,"required":false,"totpSince":null,"passkeyCount":0,"recoveryCodesLeft":0}"""
-private const val MFA_REQUIRED = """{"code":"mfa_required","message":"Admins need two-step sign-in"}"""
+private const val OFF =
+    """{"enabled":false,"required":false,"totpSince":null,"passkeyCount":0,"recoveryCodesLeft":0,"defaultMethod":null}"""
+private const val MFA_REQUIRED = """{"code":"mfa_required","message":"Admins need multi-factor authentication"}"""
 private const val PASSWORD_REQUIRED = """{"code":"password_required","message":"Enter your password first"}"""
 private val CODE = Regex("[0-9a-hjkmnp-tv-z]{5}-[0-9a-hjkmnp-tv-z]{5}")
 private val START = Instant.parse("2026-12-24T02:00:00Z")
@@ -122,7 +123,7 @@ class MfaTest {
     private fun sql(query: String) = transaction(database) { (connection.connection as Connection).scalar(query) }
 
     @Test
-    fun `the first right code turns two-step sign-in on and shows ten recovery codes once`() =
+    fun `the first right code turns multi-factor authentication on and shows ten recovery codes once`() =
         hub {
             val minh = client.signIn("minh")
             assertEquals(OFF, client.status(minh))
@@ -135,7 +136,7 @@ class MfaTest {
             val on = client.status(minh)
             contract("mfa", on)
             assertEquals(
-                """{"enabled":true,"required":false,"totpSince":"2026-12-24T02:00:00Z","passkeyCount":0,"recoveryCodesLeft":10}""",
+                """{"enabled":true,"required":false,"totpSince":"2026-12-24T02:00:00Z","passkeyCount":0,"recoveryCodesLeft":10,"defaultMethod":"totp"}""",
                 on,
             )
             assertEquals("48", sql("SELECT length(secret_enc) FROM mfa_totp"))
@@ -204,5 +205,26 @@ class MfaTest {
             assertEquals(204, client.send(HttpMethod.Delete, "$MFA/totp", thomas).status.value)
             assertEquals(MFA_REQUIRED, client.send(HttpMethod.Delete, "/api/auth/passkeys/key-1", thomas).bodyAsText())
             assertEquals("1", sql("SELECT COUNT(*) FROM passkeys"))
+        }
+
+    @Test
+    fun `the default method comes first at sign-in, needs no password, and goes with the app`() =
+        hub {
+            val minh = client.signIn("minh")
+            client.setUpApp(minh)
+            val passkey = """{"method":"passkey"}"""
+            assertEquals(400, client.send(HttpMethod.Put, "$MFA/default", minh, passkey).status.value)
+
+            addPasskey("key-1", "minh")
+            clock.now = START + Duration.ofMinutes(5).plusSeconds(1)
+            assertEquals(204, client.send(HttpMethod.Put, "$MFA/default", minh, passkey).status.value)
+            assertEquals(true, client.status(minh).contains("\"defaultMethod\":\"passkey\""))
+            val login = client.send(HttpMethod.Post, "/api/auth/login", body = """{"username":"minh","password":"right"}""")
+            assertEquals("""{"next":"mfa","methods":["passkey","totp","recovery"]}""", login.bodyAsText())
+
+            clock.now = START
+            client.send(HttpMethod.Delete, "$MFA/totp", minh)
+            client.setUpApp(minh)
+            assertEquals(true, client.status(minh).contains("\"defaultMethod\":\"totp\""))
         }
 }

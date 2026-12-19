@@ -151,7 +151,7 @@ class AccountsTest {
             .jsonPrimitive.content
 
     @Test
-    fun `an admin sees people, then hub-bot and the System accounts, with two-step sign-in and what each may do`() =
+    fun `an admin sees people, then hub-bot and the System accounts, with multi-factor authentication and what each may do`() =
         hub {
             val thomas = client.signIn("thomas")
             client.signIn("minh")
@@ -256,7 +256,7 @@ class AccountsTest {
         }
 
     @Test
-    fun `an admin resets someone's two-step sign-in, and removing an account takes its codes too`() =
+    fun `an admin resets someone's multi-factor authentication, and removing an account takes its codes too`() =
         hub {
             val thomas = client.signIn("thomas")
             val minh = client.signIn("minh")

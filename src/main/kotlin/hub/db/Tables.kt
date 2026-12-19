@@ -49,6 +49,7 @@ object MfaTotp : Table("mfa_totp") {
     val secretEnc = binary("secret_enc")
     val lastStep = long("last_step")
     val createdAt = text("created_at")
+    val passkeyFirst = bool("passkey_first").default(false)
 }
 
 object MfaRecoveryCodes : Table("mfa_recovery_codes") {

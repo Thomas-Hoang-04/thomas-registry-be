@@ -75,7 +75,7 @@ class TokenService(
         addr: String,
     ): Grant? {
         if (username in systemAccounts || !passwordRight(username, password)) return null
-        if (db.read { twoStepOn(username) }) refuse(addr, "Two-step sign-in is on. Use an access token from $hubHost")
+        if (db.read { twoStepOn(username) }) refuse(addr, "Multi-factor authentication is on. Use an access token from $hubHost")
         return { PUSH }
     }
 

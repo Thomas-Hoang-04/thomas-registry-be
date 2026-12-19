@@ -43,7 +43,7 @@ private const val OLD = "thub_old"
 private const val SYSTEM = "thub_sys_ci"
 private const val WRONG = """{"errors":[{"code":"UNAUTHORIZED","message":"Wrong username, password or token"}]}"""
 private const val TWO_STEP =
-    """{"errors":[{"code":"UNAUTHORIZED","message":"Two-step sign-in is on. Use an access token from hub.example.com"}]}"""
+    """{"errors":[{"code":"UNAUTHORIZED","message":"Multi-factor authentication is on. Use an access token from hub.example.com"}]}"""
 private const val TOO_MANY = """{"errors":[{"code":"TOOMANYREQUESTS","message":"Too many failed sign-ins. Wait a minute."}]}"""
 private const val LAST_USED = "SELECT last_used_at || ' ' || last_used_addr FROM access_tokens WHERE id = 't1'"
 private val START = Instant.parse("2026-12-26T02:00:00Z")
@@ -112,7 +112,7 @@ class TokenTest {
     private fun write(query: String) = transaction(database) { (connection.connection as Connection).update(query) }
 
     @Test
-    fun `a password without two-step sign-in gets pull and push, never delete or the catalog`() =
+    fun `a password without multi-factor authentication gets pull and push, never delete or the catalog`() =
         hub {
             val answer = client.token("thomas", "right", "repository:team/app:pull,push,delete", "registry:catalog:*")
             assertEquals(200, answer.status.value)
@@ -123,7 +123,7 @@ class TokenTest {
         }
 
     @Test
-    fun `a password is refused when two-step sign-in is on, and for hub-bot`() =
+    fun `a password is refused when multi-factor authentication is on, and for hub-bot`() =
         hub {
             val minh = client.token("minh", "right", APP)
             assertEquals(401, minh.status.value)

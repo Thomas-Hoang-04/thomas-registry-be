@@ -44,7 +44,7 @@ private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
 private const val MFA = "/api/auth/mfa"
 private const val MFA_FAILED = """{"code":"mfa_failed","message":"That code didn't work"}"""
 private const val NOT_SIGNED_IN = """{"code":"not_signed_in","message":"Sign in first"}"""
-private const val SETUP_REQUIRED = """{"code":"mfa_setup_required","message":"Set up two-step sign-in first"}"""
+private const val SETUP_REQUIRED = """{"code":"mfa_setup_required","message":"Set up multi-factor authentication first"}"""
 private val MFA_COOKIE = Regex("__Host-mfa=[^;]+; Max-Age=300; .*Path=/; Secure; HttpOnly; SameSite=Strict.*")
 private val SECRET = ByteArray(20) { it.toByte() }
 private val START = Instant.parse("2026-12-25T02:00:00Z")
@@ -232,7 +232,7 @@ class SecondStepTest {
         }
 
     @Test
-    fun `an admin without two-step sign-in reaches only setup until it is done`() =
+    fun `an admin without multi-factor authentication reaches only setup until it is done`() =
         hub {
             val thomas = client.login("thomas").cookie("__Host-session")
             assertEquals(true, client.me(thomas).contains("\"mfaSetupRequired\":true"))

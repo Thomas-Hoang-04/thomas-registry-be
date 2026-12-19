@@ -15,14 +15,15 @@ fun twoStepOn(user: String) = hasFactor(user) && hasCodes(user)
 
 fun secondSteps(user: String): List<String> =
     if (twoStepOn(user)) {
-        listOfNotNull(
-            "totp".takeIf { hasApp(user) },
-            "passkey".takeIf { hasPasskey(user) },
-            "recovery".takeIf { hasUnusedCodes(user) },
-        )
+        factors(user) + listOfNotNull("recovery".takeIf { hasUnusedCodes(user) })
     } else {
         emptyList()
     }
+
+fun factors(user: String): List<String> {
+    val appFirst = listOfNotNull("totp".takeIf { hasApp(user) }, "passkey".takeIf { hasPasskey(user) })
+    return if (passkeyFirst(user)) appFirst.reversed() else appFirst
+}
 
 fun removeTwoStep(user: String) {
     MfaTotp.deleteWhere { username eq user }
@@ -38,11 +39,13 @@ fun factorRemoved(user: User) {
     dropSpareCodes(user.name)
 }
 
-fun mfaRequired() = ApiException(HttpStatusCode.Forbidden, "mfa_required", "Admins need two-step sign-in")
+fun mfaRequired() = ApiException(HttpStatusCode.Forbidden, "mfa_required", "Admins need multi-factor authentication")
 
 private fun hasFactor(user: String) = hasApp(user) || hasPasskey(user)
 
 private fun hasApp(user: String) = MfaTotp.selectAll().where { MfaTotp.username eq user }.any()
+
+private fun passkeyFirst(user: String) = MfaTotp.selectAll().where { (MfaTotp.username eq user) and (MfaTotp.passkeyFirst eq true) }.any()
 
 private fun hasPasskey(user: String) = Passkeys.selectAll().where { Passkeys.username eq user }.any()
 

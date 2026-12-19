@@ -59,4 +59,3 @@ data class SystemSecret(
     val username: String,
     val secret: String,
 )
-
