@@ -16,6 +16,7 @@ import com.yubico.webauthn.data.UserVerificationRequirement
 import hub.accounts.Htpasswd
 import hub.db.Db
 import hub.db.Passkeys
+import hub.db.Sessions
 import hub.http.ApiException
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.Json
@@ -136,6 +137,18 @@ class PasskeyService(
         val username =
             verify(json) ?: throw ApiException(HttpStatusCode.Unauthorized, "passkey_failed", "Couldn't sign in with this passkey")
         return auth.startSession(username, passwordEntered = false)
+    }
+
+    suspend fun confirm(
+        user: User,
+        sessionId: String,
+        json: String,
+    ) {
+        if (verify(json) != user.name) {
+            throw ApiException(HttpStatusCode.Forbidden, "passkey_failed", "Couldn't confirm with this passkey")
+        }
+        val session = sessionHash(sessionId)
+        db.write { Sessions.update({ Sessions.idHash eq session }) { it[passwordAt] = now() } }
     }
 
     suspend fun verify(json: String): String? {

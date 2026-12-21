@@ -51,6 +51,8 @@ private const val REGISTER_OPTIONS = "/api/auth/passkey/register/options"
 private const val LOGIN_OPTIONS = "/api/auth/passkey/login/options"
 private const val PASSWORD_REQUIRED = """{"code":"password_required","message":"Enter your password first"}"""
 private const val PASSKEY_FAILED = """{"code":"passkey_failed","message":"Couldn't sign in with this passkey"}"""
+private const val CONFIRM = "/api/auth/confirm/passkey"
+private const val CONFIRM_OPTIONS = "$CONFIRM/options"
 private val SAMSUNG_PASS = UUID.fromString("53414d53-554e-4700-0000-000000000000")
 private val NO_PROVIDER = UUID(0, 0)
 private val START = Instant.parse("2026-11-11T02:00:00Z")
@@ -229,5 +231,27 @@ class PasskeyTest {
             assertEquals("Work laptop", sql("SELECT nickname FROM passkeys"))
             assertEquals(HttpStatusCode.NoContent, client.send(HttpMethod.Delete, path, thomas).status)
             assertEquals("0", sql("SELECT COUNT(*) FROM passkeys"))
+        }
+
+    @Test
+    fun `your own passkey confirms it's you for five minutes, and someone else's doesn't`() =
+        hub {
+            val thomas = client.signIn("thomas")
+            val key = SoftAuthenticator(HUB_ORIGIN, "passkey-5")
+            client.enroll(thomas, key, NO_PROVIDER)
+            val other = SoftAuthenticator(HUB_ORIGIN, "passkey-6")
+            client.enroll(client.signIn("minh"), other, NO_PROVIDER)
+            clock.now = START + Duration.ofMinutes(10)
+            assertEquals(PASSWORD_REQUIRED, client.send(HttpMethod.Post, REGISTER_OPTIONS, thomas).bodyAsText())
+
+            val wrong = client.send(HttpMethod.Post, CONFIRM, thomas, other.signIn(client.options(CONFIRM_OPTIONS, thomas), "minh"))
+            assertEquals(HttpStatusCode.Forbidden, wrong.status)
+            assertEquals("""{"code":"passkey_failed","message":"Couldn't confirm with this passkey"}""", wrong.bodyAsText())
+            assertEquals(PASSWORD_REQUIRED, client.send(HttpMethod.Post, REGISTER_OPTIONS, thomas).bodyAsText())
+
+            val right = client.send(HttpMethod.Post, CONFIRM, thomas, key.signIn(client.options(CONFIRM_OPTIONS, thomas), "thomas"))
+            assertEquals(HttpStatusCode.NoContent, right.status)
+            assertEquals(HttpStatusCode.OK, client.send(HttpMethod.Post, REGISTER_OPTIONS, thomas).status)
+            assertEquals("0", sql("SELECT MAX(wrong_passwords) FROM sessions"))
         }
 }

@@ -148,7 +148,7 @@ class AccessTokenTest {
         }
 
     @Test
-    fun `a name takes 1 to 64 characters and must be new for you, and scope and expiry take only their values`() =
+    fun `a name takes 1 to 64 characters and must be new for you, scope takes its two values and expiry 1 to 365 days`() =
         hub {
             val minh = client.signIn("minh")
             val kim = client.signIn("kim")
@@ -163,10 +163,12 @@ class AccessTokenTest {
             val bad =
                 listOf(
                     """{"name":"a","scope":"admin","expiresInDays":30}""",
-                    """{"name":"a","scope":"read","expiresInDays":7}""",
+                    """{"name":"a","scope":"read","expiresInDays":0}""",
+                    """{"name":"a","scope":"read","expiresInDays":366}""",
                 ).map { client.create(minh, it) }
-            assertEquals(List(2) { BAD_REQUEST }, bad.map { it.bodyAsText() })
-            assertEquals("2", sql("SELECT COUNT(*) FROM access_tokens"))
+            assertEquals(List(3) { BAD_REQUEST }, bad.map { it.bodyAsText() })
+            assertEquals(201, client.create(minh, """{"name":"a","scope":"read","expiresInDays":7}""").status.value)
+            assertEquals("3", sql("SELECT COUNT(*) FROM access_tokens"))
         }
 
     @Test

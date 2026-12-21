@@ -19,7 +19,7 @@ import java.time.temporal.ChronoUnit
 
 private const val NAME_MAX = 64
 private val SCOPES = setOf("read", "write")
-private val EXPIRY_DAYS = setOf(30, 90, 365, null)
+private val EXPIRY_DAYS = 1..365
 
 class AccessTokenService(
     private val db: Db,
@@ -49,7 +49,8 @@ class AccessTokenService(
         sessionId: String,
         request: NewToken,
     ): CreatedToken {
-        if (request.scope !in SCOPES || request.expiresInDays !in EXPIRY_DAYS) {
+        val expiryInvalid = request.expiresInDays != null && request.expiresInDays !in EXPIRY_DAYS
+        if (request.scope !in SCOPES || expiryInvalid) {
             throw ApiException(HttpStatusCode.BadRequest, "bad_request", "Bad request")
         }
         if (request.name.length !in 1..NAME_MAX) {

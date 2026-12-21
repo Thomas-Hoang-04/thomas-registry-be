@@ -83,6 +83,15 @@ fun Route.passkeyRoutes(service: PasskeyService) {
         }
     }
     authenticate(SETUP) {
+        rateLimit(SIGN_IN) {
+            route("/api/auth/confirm/passkey") {
+                post("/options") { call.respond(service.loginOptions(call.principal<User>()!!.name)) }
+                post {
+                    service.confirm(call.principal<User>()!!, call.sessions.get<SessionCookie>()!!.id, call.receiveText())
+                    call.respond(HttpStatusCode.NoContent)
+                }
+            }
+        }
         route("/api/auth/passkey/register") {
             post("/options") {
                 call.respond(service.registerOptions(call.principal<User>()!!, call.sessions.get<SessionCookie>()!!.id))
