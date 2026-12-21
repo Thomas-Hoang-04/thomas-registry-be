@@ -158,7 +158,8 @@ class SecondStepTest {
             val signedIn = client.code("totp", login.cookie("__Host-mfa"), codeNow())
             assertEquals(204, signedIn.status.value)
             assertEquals(
-                """{"username":"minh","admin":false,"passkeyCount":0,"registryHost":"registry.example.com","mfaSetupRequired":false,"twoStep":true}""",
+                """{"username":"minh","admin":false,"passkeyCount":0,"registryHost":"registry.example.com","mfaSetupRequired":false,""" +
+                    """"twoStep":true,"systemAccounts":["hub-bot"]}""",
                 client.me(signedIn.cookie("__Host-session")),
             )
             assertEquals("1", sql("SELECT COUNT(*) FROM sessions WHERE password_at = '$START'"))

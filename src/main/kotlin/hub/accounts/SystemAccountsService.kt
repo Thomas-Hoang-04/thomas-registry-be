@@ -40,7 +40,7 @@ class SystemAccountsService(
             SystemAccounts.insert {
                 it[username] = request.username
                 it[description] = request.description
-                it[scopes] = Json.encodeToString(request.scopes)
+                it[scopes] = Json.encodeToString(request.scopes.distinct())
                 it[secretHash] = sessionHash(secret)
                 it[createdBy] = admin.name
                 it[createdAt] = now()
@@ -59,7 +59,7 @@ class SystemAccountsService(
         change(admin, username, "edit_system_account") {
             SystemAccounts.update({ SystemAccounts.username eq username }) {
                 it[description] = request.description
-                it[scopes] = Json.encodeToString(request.scopes)
+                it[scopes] = Json.encodeToString(request.scopes.distinct())
             }
         }
     }

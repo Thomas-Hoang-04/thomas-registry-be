@@ -42,7 +42,8 @@ private val START = Instant.parse("2026-11-11T02:00:00Z")
 private const val SYSTEM_ACCOUNT = """{"code":"system_account","message":"System accounts can't sign in to the hub"}"""
 
 private const val ME =
-    """{"username":"thomas","admin":true,"passkeyCount":0,"registryHost":"registry.example.com","mfaSetupRequired":true,"twoStep":false}"""
+    """{"username":"thomas","admin":true,"passkeyCount":0,"registryHost":"registry.example.com","mfaSetupRequired":true,""" +
+        """"twoStep":false,"systemAccounts":["hub-bot","ci","deploy"]}"""
 
 class AuthTest {
     @TempDir
@@ -121,8 +122,12 @@ class AuthTest {
         }
 
     @Test
-    fun `me answers for a session and 401 without one`() =
+    fun `me answers for a session with every System account, and 401 without one`() =
         hub {
+            write(
+                "INSERT INTO system_accounts (username, scopes, secret_hash, created_by, created_at) " +
+                    "VALUES ('deploy', '[]', 'a', 'thomas', '$START'), ('ci', '[]', 'b', 'thomas', '$START')",
+            )
             val cookie = client.login("right").cookie()
             val me = client.get("/api/auth/me") { header(HttpHeaders.Cookie, cookie) }.bodyAsText()
             contract("me", me)

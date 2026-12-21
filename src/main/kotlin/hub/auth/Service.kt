@@ -6,6 +6,7 @@ import hub.db.Activity
 import hub.db.Db
 import hub.db.Passkeys
 import hub.db.Sessions
+import hub.db.SystemAccounts
 import hub.http.ApiException
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.and
@@ -116,6 +117,8 @@ class AuthService(
     suspend fun me(user: User): Me =
         db.read {
             val passkeys = Passkeys.selectAll().where { Passkeys.username eq user.name }.count()
-            Me(user.name, user.admin, passkeys.toInt(), registryHost, user.mfaSetup, twoStepOn(user.name))
+            val machines = SystemAccounts.selectAll().orderBy(SystemAccounts.username).map { it[SystemAccounts.username] }
+            val names = systemAccounts.sorted() + machines
+            Me(user.name, user.admin, passkeys.toInt(), registryHost, user.mfaSetup, twoStepOn(user.name), names)
         }
 }

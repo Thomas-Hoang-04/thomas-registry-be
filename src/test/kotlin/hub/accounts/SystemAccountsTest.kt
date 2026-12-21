@@ -50,6 +50,7 @@ private const val SIGN_KEY = "000102030405060708090a0b0c0d0e0f101112131415161718
 private const val ENCRYPT_KEY = "000102030405060708090a0b0c0d0e0f"
 private const val SYSTEM = "/api/system-accounts"
 private const val CI = """{"username":"ci-test","description":"Builds aibox","scopes":[{"pattern":"aibox/*","access":"push"}]}"""
+private const val PUSH = """{"pattern":"aibox/*","access":"push"}"""
 private const val BASE_PULL = """{"description":null,"scopes":[{"pattern":"base/*","access":"pull"}]}"""
 private const val INVALID = """{"code":"invalid_username","message":"Use 3–32 lowercase letters, digits, - or _"}"""
 private const val TAKEN = """{"code":"username_taken","message":"That username is taken"}"""
@@ -178,7 +179,7 @@ class SystemAccountsTest {
         }
 
     @Test
-    fun `scopes need at least one pattern of repository characters, and access is pull or push`() =
+    fun `scopes need at least one pattern of repository characters, access is pull or push, and a scope given twice is kept once`() =
         hub {
             val thomas = client.signIn("thomas")
             val malformed =
@@ -192,6 +193,12 @@ class SystemAccountsTest {
             val delete = """{"username":"ci-test","scopes":[{"pattern":"aibox/*","access":"delete"}]}"""
             assertEquals(BAD_REQUEST, client.send(HttpMethod.Post, SYSTEM, thomas, delete).bodyAsText())
             assertEquals("0", sql("SELECT COUNT(*) FROM system_accounts"))
+
+            val twice = """{"username":"ci-test","scopes":[$PUSH,$PUSH]}"""
+            assertEquals(201, client.send(HttpMethod.Post, SYSTEM, thomas, twice).status.value)
+            assertEquals("[$PUSH]", sql("SELECT scopes FROM system_accounts"))
+            client.send(HttpMethod.Put, "$SYSTEM/ci-test", thomas, """{"description":null,"scopes":[$PUSH,$PUSH]}""")
+            assertEquals("[$PUSH]", sql("SELECT scopes FROM system_accounts"))
         }
 
     @Test

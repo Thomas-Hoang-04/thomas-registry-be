@@ -16,6 +16,7 @@ data class Me(
     val registryHost: String,
     val mfaSetupRequired: Boolean,
     val twoStep: Boolean,
+    val systemAccounts: List<String>,
 )
 
 @Serializable
