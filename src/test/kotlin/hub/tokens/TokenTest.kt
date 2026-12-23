@@ -15,6 +15,7 @@ import io.ktor.client.request.basicAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.server.routing.routing
@@ -130,6 +131,12 @@ class TokenTest {
             assertEquals(TWO_STEP, minh.bodyAsText())
             assertEquals(WRONG, client.token("hub-bot", "right", APP).bodyAsText())
             assertEquals(WRONG, client.token("thomas", "wrong", APP).bodyAsText())
+        }
+
+    @Test
+    fun `a post answers 405, so docker asks again with a get`() =
+        hub {
+            assertEquals(405, client.post("/api/registry/token").status.value)
         }
 
     @Test

@@ -20,11 +20,14 @@ import java.io.IOException
 
 private const val MAX_REQUESTS = 8
 private const val PAGE_SIZE = 100
+private const val UNTRUSTED = "the registry doesn't trust hub-api's token: check auth/token.pem"
 private val NEXT = Regex("""<([^>]+)>; rel="next"""")
 private val CATALOG = listOf(Access("registry", "catalog", listOf("*")))
 private val json = Json { ignoreUnknownKeys = true }
 
-class RegistryUnavailable : ApiException(HttpStatusCode.ServiceUnavailable, "registry_unavailable", "The registry is unavailable")
+class RegistryUnavailable(
+    val reason: String = "the registry is unavailable",
+) : ApiException(HttpStatusCode.ServiceUnavailable, "registry_unavailable", "The registry is unavailable")
 
 class RegistryClient(
     private val http: HttpClient,
@@ -95,7 +98,6 @@ class RegistryClient(
         var path: String? = first
         while (path != null) {
             val response = send(path, access)
-            check(response.status != HttpStatusCode.Unauthorized) { "The registry doesn't trust $user's token: check auth/token.pem" }
             all += items(response.bodyAsText())
             path = NEXT.find(response.headers[HttpHeaders.Link].orEmpty())?.groupValues?.get(1)
         }
@@ -118,6 +120,7 @@ class RegistryClient(
                     throw RegistryUnavailable()
                 }
             if (response.status.value >= HttpStatusCode.InternalServerError.value) throw RegistryUnavailable()
+            if (response.status == HttpStatusCode.Unauthorized) throw RegistryUnavailable(UNTRUSTED)
             response
         }
 }

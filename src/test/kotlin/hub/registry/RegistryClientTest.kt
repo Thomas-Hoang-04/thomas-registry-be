@@ -146,10 +146,12 @@ class RegistryClientTest {
         }
 
     @Test
-    fun `a refused hub-bot token is named`() =
+    fun `a refused hub-bot token means the registry is unavailable, and is named`() =
         runTest {
             val registry = client { respond("""{"errors":[{"code":"UNAUTHORIZED"}]}""", HttpStatusCode.Unauthorized) }
-            val error = assertFailsWith<IllegalStateException> { registry.repositories() }
-            assertEquals("The registry doesn't trust hub-bot's token: check auth/token.pem", error.message)
+            val error = assertFailsWith<RegistryUnavailable> { registry.repositories() }
+            assertEquals("the registry doesn't trust hub-api's token: check auth/token.pem", error.reason)
+            assertFailsWith<RegistryUnavailable> { registry.digestOf("team/app", "1.4.2") }
+            assertFailsWith<RegistryUnavailable> { registry.untag("team/app", "1.4.2") }
         }
 }

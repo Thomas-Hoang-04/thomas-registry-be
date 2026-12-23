@@ -3,6 +3,7 @@ package hub.tokens
 import hub.auth.SESSION
 import hub.auth.SessionCookie
 import hub.auth.User
+import hub.http.TOKEN_PATH
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.UserPasswordCredential
 import io.ktor.server.auth.authenticate
@@ -19,7 +20,7 @@ import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 
 fun Route.tokenRoutes(service: TokenService) {
-    get("/api/registry/token") {
+    get(TOKEN_PATH) {
         val basic = call.request.basicAuthenticationCredentials() ?: UserPasswordCredential("", "")
         val scopes =
             call.request.queryParameters

@@ -49,9 +49,9 @@ class SyncService(
         try {
             fullSync()
             stale = false
-        } catch (_: RegistryUnavailable) {
+        } catch (e: RegistryUnavailable) {
             stale = true
-            log.warn("Full sync skipped: the registry is unavailable")
+            log.warn("Full sync skipped: ${e.reason}")
         }
     }
 
