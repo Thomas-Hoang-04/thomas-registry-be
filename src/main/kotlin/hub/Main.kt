@@ -44,6 +44,8 @@ import hub.readme.readmeRoutes
 import hub.registry.RegistryClient
 import hub.registry.hubAgent
 import hub.registry.registryHttp
+import hub.retention.RetentionService
+import hub.retention.retentionRoutes
 import hub.scanning.trivyVersion
 import hub.sync.IndexQueue
 import hub.sync.SyncService
@@ -133,6 +135,7 @@ fun main() {
             sync::lastSyncAt,
             sync::stale,
         ) { lastGc(Path(conf.gcStateDir)) }
+    val retention = RetentionService(db, clock)
 
     val accs = AccountsService(db, htpasswd, conf.hubAdmins, conf.registryUser, clock)
     val systemAccs = SystemAccountsService(db, htpasswd, conf.registryUser, clock)
@@ -212,6 +215,7 @@ fun main() {
             imageRoutes(images)
             overviewRoutes(overview)
             readmeRoutes(readme)
+            retentionRoutes(retention)
             activityRoutes(activity)
             syncRoutes(manualSync)
             deletionRoutes(deletion)

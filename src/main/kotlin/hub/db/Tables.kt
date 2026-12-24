@@ -142,3 +142,13 @@ object ReadmeImages : Table("readme_images") {
     val uploadedBy = text("uploaded_by")
     val uploadedAt = text("uploaded_at")
 }
+
+object RetentionRules : Table("retention_rules") {
+    val scope = text("scope")
+    val mode = text("mode")
+    val keepNewest = integer("keep_newest")
+    val olderThanDays = integer("older_than_days").nullable()
+    val protect = text("protect")
+    val updatedBy = text("updated_by").nullable()
+    val updatedAt = text("updated_at").nullable()
+}
