@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.upsert
@@ -22,7 +23,8 @@ import java.time.temporal.ChronoUnit
 const val DEFAULT_RULE = "_default"
 private const val GENERAL = "general"
 private const val CUSTOM = "custom"
-private val MODES = setOf("preview", "live")
+private const val LIVE = "live"
+private val MODES = setOf("preview", LIVE)
 private const val TAGS =
     """
     SELECT t.repo, t.tag, coalesce(t.pushed_at, t.first_seen_at), t.pushed_at IS NULL, i.kind = 'artifact'
@@ -71,22 +73,36 @@ class RetentionService(
         val now = clock.instant()
         return db.read {
             if (name == DEFAULT_RULE) {
-                val custom = customRules()
-                rows(TAGS, map = ::tagRow).groupBy { it.repo }.toSortedMap().flatMap { (repo, tags) ->
-                    custom[repo]?.let { judge(tags, it, CUSTOM, now) } ?: judge(tags, body, GENERAL, now)
-                }
+                judgeAll(body, customRules(), now)
             } else {
                 judge(rows("$TAGS WHERE t.repo = ?", name, map = ::tagRow), body, CUSTOM, now)
             }
         }
     }
+
+    suspend fun live(): List<Removal> {
+        val now = clock.instant()
+        return db.read {
+            val custom = customRules()
+            val general = rule(RetentionRules.selectAll().where { RetentionRules.scope eq DEFAULT_RULE }.single()).body()
+            judgeAll(general, custom, now).filter { (custom[it.repo] ?: general).mode == LIVE }
+        }
+    }
 }
 
-fun customRules(): Map<String, RuleBody> =
+private fun customRules(): Map<String, RuleBody> =
     RetentionRules
         .selectAll()
         .where { RetentionRules.scope neq DEFAULT_RULE }
         .associate { it[RetentionRules.scope] to rule(it).body() }
+
+private fun JdbcTransaction.judgeAll(
+    general: RuleBody,
+    custom: Map<String, RuleBody>,
+    now: Instant,
+) = rows(TAGS, map = ::tagRow).groupBy { it.repo }.toSortedMap().flatMap { (repo, tags) ->
+    custom[repo]?.let { judge(tags, it, CUSTOM, now) } ?: judge(tags, general, GENERAL, now)
+}
 
 private fun judge(
     tags: List<TagRow>,

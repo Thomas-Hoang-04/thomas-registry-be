@@ -63,6 +63,8 @@ class RetentionTest {
     @TempDir
     lateinit var dir: Path
 
+    private var runs = 0
+
     private fun hub(test: suspend ApplicationTestBuilder.() -> Unit) =
         testApplication {
             val database: Database = connect(dir.resolve("hub.db").toString())
@@ -78,6 +80,7 @@ class RetentionTest {
                 routing {
                     authRoutes(auth)
                     retentionRoutes(RetentionService(db, clock))
+                    retentionRunRoutes { runs++ }
                 }
             }
             test()
@@ -179,5 +182,13 @@ class RetentionTest {
                     """{"repo":"team/tool","tag":"v1","pushedAt":"2026-09-02T00:00:00Z","approximate":false,"rule":"custom"}]""",
                 client.send(HttpMethod.Post, "$PREVIEW/team/tool", thomas, tool).bodyAsText(),
             )
+        }
+
+    @Test
+    fun `an admin starts a run, and a member can't`() =
+        hub {
+            assertEquals(202, client.send(HttpMethod.Post, "/api/system/retention-run", client.signIn("thomas")).status.value)
+            assertEquals(403, client.send(HttpMethod.Post, "/api/system/retention-run", client.signIn("minh")).status.value)
+            assertEquals(1, runs)
         }
 }

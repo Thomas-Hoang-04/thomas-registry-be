@@ -40,7 +40,7 @@ class DeletionService(
     private val registry: RegistryClient,
     private val clock: Clock,
 ) {
-    private val guard = Mutex()
+    val guard = Mutex()
 
     suspend fun removeTag(
         user: User,

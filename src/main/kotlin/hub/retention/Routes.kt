@@ -41,6 +41,16 @@ fun Route.retentionRoutes(service: RetentionService) {
     }
 }
 
+fun Route.retentionRunRoutes(start: () -> Unit) {
+    authenticate(SESSION) {
+        post("/api/system/retention-run") {
+            call.admin()
+            start()
+            call.respond(HttpStatusCode.Accepted)
+        }
+    }
+}
+
 private fun ApplicationCall.name() =
     parameters
         .getAll("name")

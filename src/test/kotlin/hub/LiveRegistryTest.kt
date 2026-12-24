@@ -24,6 +24,9 @@ import hub.http.TagsChanged
 import hub.registry.RegistryClient
 import hub.registry.hubAgent
 import hub.registry.registryHttp
+import hub.retention.RetentionRunner
+import hub.retention.RetentionService
+import hub.retention.RuleBody
 import hub.sync.IndexQueue
 import hub.sync.SyncService
 import hub.tokens.Access
@@ -206,6 +209,19 @@ class LiveRegistryTest {
                 docker.token = tokens.issue("ci-test", ciSecret, listOf("repository:$CI_REPO:pull,push"), "test").token
                 docker.tag(CI_REPO, "from-ci")
                 assertEquals(null, client.digestOf(CI_REPO, "from-ci"))
+
+                docker.token = tokens.issue("thomas", writeToken, ask, "test").token
+                write("UPDATE tags SET pushed_at = '2026-11-01T00:00:00Z' WHERE repo = '$CI_REPO' AND tag = '1.0'")
+                docker.tag(CI_REPO, "2.0")
+                until("SELECT coalesce(max(pushed_by), '') FROM tags WHERE repo = '$CI_REPO' AND tag = '2.0'", "thomas")
+                val retention = RetentionService(db, Clock.systemUTC())
+                retention.save(thomas, CI_REPO, RuleBody("live", 1, null, emptyList()))
+                RetentionRunner(db, client, retention, Clock.systemUTC(), deletion.guard).run()
+                assertEquals(listOf("2.0"), client.tags(CI_REPO))
+                assertEquals(
+                    "1.0 retention custom",
+                    read("SELECT group_concat(tag || ' ' || actor || ' ' || target) FROM activity WHERE action = 'cleanup'"),
+                )
             }
             server.stop()
             scope.cancel()

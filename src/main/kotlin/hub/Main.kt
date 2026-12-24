@@ -30,6 +30,7 @@ import hub.db.Migrations
 import hub.db.connect
 import hub.deletion.DeletionService
 import hub.deletion.deletionRoutes
+import hub.events.ActivityPrune
 import hub.events.ActivityService
 import hub.events.BotRules
 import hub.events.EventService
@@ -44,6 +45,7 @@ import hub.readme.readmeRoutes
 import hub.registry.RegistryClient
 import hub.registry.hubAgent
 import hub.registry.registryHttp
+import hub.retention.RetentionRunner
 import hub.retention.RetentionService
 import hub.retention.retentionRoutes
 import hub.scanning.trivyVersion
@@ -65,6 +67,7 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.routing.routing
 import java.net.URI
 import java.time.Clock
+import java.time.LocalTime
 import kotlin.io.path.Path
 import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.hours
@@ -74,6 +77,7 @@ const val API_PORT = 8080
 const val EVENTS_PORT = 8081
 private val SYNC_EVERY = 15.minutes
 private val PRUNE_EVERY = 1.hours
+private val NIGHTLY = LocalTime.of(2, 30)
 
 fun main() {
     val conf = Config.fromEnv(System.getenv())
@@ -135,7 +139,10 @@ fun main() {
             sync::lastSyncAt,
             sync::stale,
         ) { lastGc(Path(conf.gcStateDir)) }
+
     val retention = RetentionService(db, clock)
+    val retentionRunner = RetentionRunner(db, registry, retention, clock, deletion.guard)
+    val activityPrune = ActivityPrune(db, clock)
 
     val accs = AccountsService(db, htpasswd, conf.hubAdmins, conf.registryUser, clock)
     val systemAccs = SystemAccountsService(db, htpasswd, conf.registryUser, clock)
@@ -188,6 +195,8 @@ fun main() {
         tokens.prune()
     }
     val manualSync = ManualSync(db, clock) { queue.add(sync::run) }
+    workers.nightly(NIGHTLY, conf.zone, clock) { queue.add(retentionRunner::run) }
+    workers.nightly(NIGHTLY, conf.zone, clock) { activityPrune.run() }
 
     embeddedServer(Netty, EVENTS_PORT) {
         eventPlugins(conf.eventsToken)
@@ -217,6 +226,7 @@ fun main() {
             readmeRoutes(readme)
             retentionRoutes(retention)
             activityRoutes(activity)
+
             syncRoutes(manualSync)
             deletionRoutes(deletion)
         }
