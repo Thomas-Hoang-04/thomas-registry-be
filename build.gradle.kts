@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.thomas"
-version = "0.9.0"
+version = "0.9.1"
 
 application {
     mainClass = "hub.MainKt"
