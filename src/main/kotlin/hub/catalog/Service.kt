@@ -16,6 +16,7 @@ private val ORDER =
         "pulls" to "pull_count DESC, name",
     )
 private val NOT_CHECKED = Vulns("none", 0, 0)
+private val STATUSES = listOf("failed", "none", "done")
 
 class CatalogService(
     private val db: Db,
@@ -48,7 +49,8 @@ class CatalogService(
     ): RepoDetail =
         db.read {
             val repo = rows("$REPOS WHERE name = ?", name, map = ::repo).singleOrNull() ?: notFound()
-            val platforms = rows(PLATFORMS, name, name) { it.getString("root") to platform(it) }.groupBy({ it.first }, { it.second })
+            val vulns = rows(VULNS, name) { it.getString("digest") to vulns(it) }.toMap()
+            val platforms = rows(PLATFORMS, name, name) { it.getString("root") to platform(it, vulns) }.groupBy({ it.first }, { it.second })
             val tags = rows(TAGS, name, user.name, name) { tag(it, platforms, user) }
             RepoDetail(repo.name, repo.tagCount, repo.sizeBytes, repo.pullCount, repo.lastPushedAt, repo.lastPushedBy, tags, stale())
         }
@@ -64,16 +66,25 @@ internal fun canDeleteImage(
 
 internal fun notFound(): Nothing = throw ApiException(HttpStatusCode.NotFound, "not_found", "Not found")
 
-private fun platform(rs: ResultSet) =
-    Platform(
-        rs.getString("os"),
-        rs.getString("arch"),
-        rs.getString("variant"),
-        rs.getString("digest"),
-        rs.getLong("size_bytes"),
-        NOT_CHECKED,
-        false,
-    )
+private fun vulns(rs: ResultSet) = Vulns(if (rs.getString("error") == null) "done" else "failed", rs.getInt("critical"), rs.getInt("high"))
+
+private fun worst(platforms: List<Vulns>): Vulns {
+    val worst = platforms.maxWithOrNull(compareBy({ it.critical }, { it.high })) ?: return NOT_CHECKED
+    return worst.copy(status = STATUSES.first { status -> platforms.any { it.status == status } })
+}
+
+private fun platform(
+    rs: ResultSet,
+    vulns: Map<String, Vulns>,
+) = Platform(
+    rs.getString("os"),
+    rs.getString("arch"),
+    rs.getString("variant"),
+    rs.getString("digest"),
+    rs.getLong("size_bytes"),
+    vulns[rs.getString("digest")] ?: NOT_CHECKED,
+    false,
+)
 
 private fun repo(rs: ResultSet) =
     Repo(
@@ -94,18 +105,19 @@ private fun tag(
     val pushedBy = rs.getString("pushed_by")
     val owner = rs.getString("image_owner")
     val canCheck = image && (user.admin || owner == user.name)
+    val onImage = platforms[rs.getString("digest")].orEmpty().map { it.copy(canCheck = canCheck) }
     return TagRow(
         tag = rs.getString("tag"),
         digest = rs.getString("digest"),
         kind = rs.getString("kind"),
-        platforms = platforms[rs.getString("digest")].orEmpty().map { it.copy(canCheck = canCheck) },
+        platforms = onImage,
         sizeBytes = rs.getLong("size_bytes"),
         pullCount = rs.getInt("pull_count"),
         createdAt = rs.getString("created_at"),
         pushedAt = rs.getString("pushed_at"),
         pushedBy = pushedBy,
         approximate = rs.getBoolean("approximate"),
-        vulns = if (image) NOT_CHECKED else null,
+        vulns = if (image) worst(onImage.map { it.vulns }) else null,
         canRemoveTag = user.admin || pushedBy == user.name,
         canDeleteImage = canDeleteImage(user, owner, rs.getInt("others")),
         canCheck = canCheck,

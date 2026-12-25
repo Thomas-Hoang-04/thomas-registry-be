@@ -22,6 +22,8 @@ class BotRules(
         }
     }
 
+    fun fromTrivy(pull: Event) = pull.request.userAgent == trivyAgent
+
     private fun inside(addr: String): Boolean {
         val bytes = InetAddress.getByName(addr).address
         return bytes.size == network.size && prefix(bytes) == prefix(network)

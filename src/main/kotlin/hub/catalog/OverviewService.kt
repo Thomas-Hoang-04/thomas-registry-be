@@ -26,6 +26,7 @@ class OverviewService(
         return db.read {
             val recent = rows(RECENT_PUSHES, RECENT_LIMIT, map = ::recentPush)
             val sizes = rows("$REPOS ORDER BY size_bytes DESC, name LIMIT ?", TOP_REPOS, map = ::repoSize)
+            val attention = rows(NEEDS_ATTENTION, map = ::attention).distinctBy { it.repo to it.digest }
             rows(OVERVIEW_COUNTS) { rs ->
                 Overview(
                     repositories = rs.getInt("repositories"),
@@ -36,7 +37,7 @@ class OverviewService(
                     diskFreeBytes = store.usableSpace,
                     recentPushes = recent,
                     gc = lastGc,
-                    needsAttention = emptyList(),
+                    needsAttention = attention,
                     repoSizes = sizes,
                     lastSyncAt = lastSyncAt(),
                     stale = stale(),
@@ -54,6 +55,15 @@ private fun recentPush(rs: ResultSet) =
         pushedBy = rs.getString("pushed_by"),
         pushedAt = rs.getString("pushed_at"),
         alsoLatest = rs.getBoolean("also_latest"),
+    )
+
+private fun attention(rs: ResultSet) =
+    Attention(
+        repo = rs.getString("repo"),
+        tag = rs.getString("tag"),
+        digest = rs.getString("image"),
+        critical = rs.getInt("critical"),
+        high = rs.getInt("high"),
     )
 
 private fun repoSize(rs: ResultSet) =

@@ -1,5 +1,8 @@
 package hub.catalog
 
+import hub.scanning.SEVERE
+import hub.scanning.TARGETS
+
 const val REPOS =
     """
     WITH manifests AS (
@@ -63,7 +66,7 @@ const val PLATFORMS =
             )
         ), 0) AS size_bytes
     FROM image_platforms p
-    WHERE p.is_attestation = 0 AND p.index_digest IN (SELECT digest FROM tags WHERE repo = ?)
+    WHERE p.is_attestation = 0 AND p.os IS NOT NULL AND p.index_digest IN (SELECT digest FROM tags WHERE repo = ?)
     UNION ALL
     SELECT i.digest, i.digest, i.os, i.arch, i.variant,
         coalesce((
@@ -74,6 +77,14 @@ const val PLATFORMS =
     FROM images i
     WHERE i.os IS NOT NULL AND i.digest IN (SELECT digest FROM tags WHERE repo = ?)
     ORDER BY root, os, arch, variant
+    """
+
+const val VULNS =
+    """
+    SELECT s.digest, s.error, $SEVERE
+    FROM scans s LEFT JOIN scan_findings f ON f.digest = s.digest
+    WHERE s.scanned_at IS NOT NULL AND s.digest IN (SELECT digest FROM ($TARGETS) WHERE repo = ?)
+    GROUP BY s.digest
     """
 
 const val IMAGE_DIGEST = "SELECT digest FROM tags WHERE repo = ? AND tag = ?"
@@ -105,7 +116,7 @@ const val IMAGE_PLATFORMS =
         ), 0) AS size_bytes
     FROM image_platforms p
     JOIN images i ON i.digest = p.platform_digest
-    WHERE p.index_digest = ? AND p.is_attestation = 0
+    WHERE p.index_digest = ? AND p.is_attestation = 0 AND p.os IS NOT NULL
     UNION ALL
     SELECT i.os, i.arch, i.variant, i.digest, i.created_at, i.config,
         coalesce((
@@ -165,4 +176,12 @@ const val RECENT_PUSHES =
       )
     ORDER BY t.pushed_at DESC, t.repo, t.tag
     LIMIT ?
+    """
+
+const val NEEDS_ATTENTION =
+    """
+    SELECT t.repo, t.tag, t.image, $SEVERE
+    FROM ($TARGETS) t JOIN scan_findings f ON f.digest = t.digest AND f.severity IN ('critical', 'high')
+    GROUP BY t.repo, t.tag, t.digest
+    ORDER BY critical DESC, high DESC, t.pushed_at DESC, t.repo, t.tag
     """

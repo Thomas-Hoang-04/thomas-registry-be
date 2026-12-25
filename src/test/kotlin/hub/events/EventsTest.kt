@@ -5,6 +5,7 @@ import hub.db.Db
 import hub.db.Migrations
 import hub.db.connect
 import hub.db.scalar
+import hub.db.update
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
 import hub.sync.AMD64
@@ -32,6 +33,9 @@ private const val NEW = "sha256:7777"
 private const val PULLS = "SELECT COUNT(*) FROM activity WHERE action = 'pull'"
 private const val TAG_PULLS = "SELECT group_concat(tag || ' ' || pull_count, ', ') FROM tags WHERE digest = '$INDEX'"
 private const val INDEX_PULLS = "SELECT pull_count FROM repo_images WHERE repo = 'team/app' AND digest = '$INDEX'"
+private const val CHECKING =
+    "INSERT INTO scans (digest, status, reason, queued_at, started_at, attempts) " +
+        "VALUES ('$ARM64', 'running', 'push', '2026-11-12T02:59:00Z', '2026-11-12T03:00:00Z', 1)"
 
 class EventsTest {
     @TempDir
@@ -57,6 +61,8 @@ class EventsTest {
         }
 
     private fun read(sql: String) = transaction(database) { (connection.connection as Connection).scalar(sql) }
+
+    private fun write(sql: String) = transaction(database) { (connection.connection as Connection).update(sql) }
 
     private suspend fun pull(
         tag: String? = null,
@@ -207,6 +213,7 @@ class EventsTest {
     @Test
     fun `the hub's own pulls are dropped, and one it didn't make is kept as unexpected`() =
         hub {
+            write(CHECKING)
             events.apply(event("pull", tag = "1.4.2", digest = INDEX, actor = "hub-bot", addr = INSIDE, agent = HUB_AGENT, method = "HEAD"))
             events.apply(event("pull", digest = ARM64, actor = "hub-bot", addr = INSIDE, agent = TRIVY_AGENT))
             assertEquals("0", read(PULLS))
@@ -215,6 +222,25 @@ class EventsTest {
             assertEquals("1.4.2 1, latest 0", read(TAG_PULLS))
             assertEquals("1", read("$PULLS AND actor = 'hub-bot' AND unexpected = 'address'"))
             assertEquals("1", read(PULLS))
+        }
+
+    @Test
+    fun `a pull by Trivy is expected only while its digest is checked, and for a minute after`() =
+        hub {
+            suspend fun trivy(at: String) =
+                events.apply(event("pull", digest = ARM64, actor = "hub-bot", addr = INSIDE, agent = TRIVY_AGENT, at = "2026-11-12T$at"))
+            write(CHECKING)
+            trivy("02:59:00Z")
+            trivy("03:00:00Z")
+            write("UPDATE scans SET status = 'queued'")
+            trivy("03:01:00Z")
+            write("UPDATE scans SET status = 'done', scanned_at = '2026-11-12T03:02:00Z'")
+            trivy("03:03:00Z")
+            assertEquals("1", read(PULLS))
+            trivy("03:03:01Z")
+            write("UPDATE scans SET digest = '$AMD64', status = 'running'")
+            trivy("03:04:00Z")
+            assertEquals("3", read("$PULLS AND unexpected = 'timing'"))
         }
 
     @Test

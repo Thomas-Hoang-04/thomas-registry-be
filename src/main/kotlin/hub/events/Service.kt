@@ -1,6 +1,8 @@
 package hub.events
 
 import hub.db.Db
+import hub.db.rows
+import hub.scanning.WINDOW
 import hub.sync.IndexQueue
 import org.jetbrains.exposed.v1.core.TextColumnType
 
@@ -11,6 +13,7 @@ private const val SET_IMAGE_OWNER =
     "INSERT INTO repo_images (repo, digest, pushed_by, pushed_at) VALUES (?, ?, ?, ?) " +
         "ON CONFLICT (repo, digest) DO UPDATE SET pushed_by = excluded.pushed_by, pushed_at = excluded.pushed_at " +
         "WHERE repo_images.pushed_at IS NULL"
+private const val DELAY_SECONDS = 60L
 
 class EventService(
     private val db: Db,
@@ -42,9 +45,21 @@ class EventService(
     }
 
     private suspend fun pull(event: Event) {
-        val broken = if (event.actor.name == bot) rules.broken(event) ?: return else null
+        val broken = if (event.actor.name == bot) broken(event) ?: return else null
         pulls.count(event, broken)
     }
+
+    private suspend fun broken(pull: Event) = rules.broken(pull) ?: "timing".takeIf { rules.fromTrivy(pull) && !checked(pull) }
+
+    private suspend fun checked(pull: Event) =
+        db.read {
+            rows(
+                WINDOW,
+                pull.target.digest,
+                pull.at.toString(),
+                pull.at.minusSeconds(DELAY_SECONDS).toString(),
+            ) { it.getInt(1) }.isNotEmpty()
+        }
 
     private suspend fun delete(event: Event) {
         queue.syncSoon(event.target.repository)

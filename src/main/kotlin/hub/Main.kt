@@ -50,9 +50,11 @@ import hub.retention.RetentionService
 import hub.retention.retentionRoutes
 import hub.retention.retentionRunRoutes
 import hub.scanning.ScanQueue
+import hub.scanning.ScanService
 import hub.scanning.ScanWorker
 import hub.scanning.TrivyClient
 import hub.scanning.TrivyServer
+import hub.scanning.scanRoutes
 import hub.scanning.trivyVersion
 import hub.sync.IndexQueue
 import hub.sync.SyncService
@@ -159,7 +161,8 @@ fun main() {
             conf.registryUser,
             signer,
         )
-    val scans = ScanWorker(scanQueue, trivyServer::up, trivy::check)
+    val scanWorker = ScanWorker(scanQueue, trivyServer::up, trivy::check)
+    val scans = ScanService(db, scanQueue, trivyServer::status)
 
     val retention = RetentionService(db, clock)
     val retentionRunner = RetentionRunner(db, registry, retention, clock, deletion.guard)
@@ -232,7 +235,7 @@ fun main() {
             scanQueue.addMissed()
             recovered = true
         }
-        scans.run()
+        scanWorker.run()
     }
     val manualSync = ManualSync(db, clock) { queue.add(fullSync) }
     workers.nightly(NIGHTLY, conf.zone, clock) { queue.add(retentionRunner::run) }
@@ -270,6 +273,7 @@ fun main() {
 
             syncRoutes(manualSync)
             deletionRoutes(deletion)
+            scanRoutes(scans)
         }
     }.start(wait = true)
 }

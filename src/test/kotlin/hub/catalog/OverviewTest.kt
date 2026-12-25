@@ -16,6 +16,8 @@ import hub.http.plugins
 import hub.registry.RegistryClient
 import hub.registry.registryHttp
 import hub.skipTwoStepSetup
+import hub.sync.AMD64
+import hub.sync.ARM64
 import hub.sync.FakeRegistry
 import hub.sync.INDEX
 import hub.sync.SINGLE
@@ -64,6 +66,14 @@ private const val OWNERS =
 private const val LAST_RUN =
     """{"finishedAt":"2026-11-01T03:07:12+07:00","dryRun":0,"result":"ok",""" +
         """"summary":"1203 blobs marked, 17 blobs and 2 manifests eligible for deletion","usedAfter":"1.6G","nextRun":"2026-12-06T03:07:00+07:00"}"""
+private const val FOUND =
+    """
+    INSERT INTO scan_findings (digest, vuln_id, pkg_name, installed, pkg_path, severity) VALUES
+        ('$AMD64', 'CVE-1', 'semver', '7.3.7', 'app/package.json', 'high'),
+        ('$AMD64', 'CVE-1', 'semver', '7.3.7', 'npm/package.json', 'high'),
+        ('$ARM64', 'CVE-2', 'openssl', '3.0.1', '', 'critical'),
+        ('$SINGLE', 'CVE-3', 'openssl', '3.0.1', '', 'medium');
+    """
 
 @Suppress("SameParameterValue")
 class OverviewTest {
@@ -113,8 +123,9 @@ class OverviewTest {
     ): HttpResponse = get(path) { header(HttpHeaders.Cookie, cookie) }
 
     @Test
-    fun `overview returns counts, disk space, recent pushes, repo sizes, the last sweep and an empty findings list`() =
+    fun `overview returns counts, disk space, recent pushes, repo sizes, the last sweep and the image with serious issues`() =
         hub {
+            write(FOUND)
             val thomas = client.signIn("thomas")
             val body = client.read("/api/overview", thomas).bodyAsText()
             contract("overview", body)
@@ -127,7 +138,7 @@ class OverviewTest {
             assertEquals(store.totalSpace, overview.diskTotalBytes)
             assertTrue(overview.diskFreeBytes in 1..overview.diskTotalBytes)
             assertEquals(GcStatus("2026-11-01T03:07:12+07:00", false, "ok", 17, "2026-12-06T03:07:00+07:00"), overview.gc)
-            assertEquals(emptyList(), overview.needsAttention)
+            assertEquals(listOf(Attention("team/app", "latest", INDEX, 1, 0)), overview.needsAttention)
             assertEquals("2026-11-12T02:00:00Z false", "${overview.lastSyncAt} ${overview.stale}")
             assertEquals(
                 listOf(RecentPush("team/app", "1.4.2", INDEX, "minh", "2026-11-12T03:00:00Z", true)),

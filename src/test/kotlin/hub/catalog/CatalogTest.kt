@@ -52,11 +52,23 @@ private const val OWNERS =
     UPDATE tags SET pushed_by = 'minh', pushed_at = '2026-11-12T03:00:00Z', pull_count = 3 WHERE repo = 'team/app' AND tag = '1.4.2';
     UPDATE tags SET pushed_by = 'thomas', pushed_at = '2026-11-12T04:00:00Z' WHERE repo = 'team/app' AND tag = 'latest';
     UPDATE repo_images SET pushed_by = 'minh', pushed_at = '2026-11-12T03:00:00Z', pull_count = 2 WHERE repo = 'team/app' AND digest = '$INDEX';
+    INSERT INTO image_platforms (index_digest, platform_digest) VALUES ('$INDEX', 'sha256:7777');
     """
 private const val REPOS_PAGE =
     """{"items":[{"name":"team/app","tagCount":3,"sizeBytes":13849204,"pullCount":5,"lastPushedAt":"2026-11-12T04:00:00Z",""" +
         """"lastPushedBy":"thomas"},{"name":"team/tool","tagCount":1,"sizeBytes":3462301,"pullCount":0,"lastPushedAt":null,""" +
         """"lastPushedBy":null}],"total":2,"stale":false}"""
+private const val CHECKED =
+    """
+    INSERT INTO scans (digest, status, reason, queued_at, started_at, scanned_at, error, attempts) VALUES
+        ('$AMD64', 'done', 'push', '2026-11-12T03:00:00Z', '2026-11-12T03:00:00Z', '2026-11-12T03:01:00Z', NULL, 1),
+        ('$ARM64', 'done', 'push', '2026-11-12T03:00:00Z', '2026-11-12T03:01:00Z', '2026-11-12T03:02:00Z', NULL, 1);
+    INSERT INTO scan_findings (digest, vuln_id, pkg_name, installed, pkg_path, severity) VALUES
+        ('$AMD64', 'CVE-1', 'semver', '7.3.7', 'app/package.json', 'high'),
+        ('$AMD64', 'CVE-1', 'semver', '7.3.7', 'npm/package.json', 'high'),
+        ('$ARM64', 'CVE-2', 'openssl', '3.0.1', '', 'critical'),
+        ('$ARM64', 'CVE-3', 'openssl', '3.0.1', '', 'low');
+    """
 
 class CatalogTest {
     @TempDir
@@ -169,6 +181,23 @@ class CatalogTest {
             assertEquals("0.9.0 true true true", client.flags("/api/repos/team/tool", minh))
             assertEquals("0.9.0 true true true", client.flags("/api/repos/team/tool", client.signIn("thomas")))
             assertEquals("0.9.0 false false false", client.flags("/api/repos/team/tool", client.signIn("kim")))
+        }
+
+    @Test
+    fun `a tag shows its worst platform's counts, failed before none before done`() =
+        hub {
+            val thomas = client.signIn("thomas")
+
+            suspend fun latest() = Json.decodeFromString<RepoDetail>(client.read("/api/repos/team/app", thomas).bodyAsText()).tags.first()
+            write(CHECKED)
+            assertEquals(listOf(Vulns("done", 0, 1), Vulns("done", 1, 0)), latest().platforms.map { it.vulns })
+            assertEquals(Vulns("done", 1, 0), latest().vulns)
+            write("UPDATE scans SET status = 'queued'")
+            assertEquals(Vulns("done", 1, 0), latest().vulns)
+            write("DELETE FROM scans WHERE digest = '$AMD64'")
+            assertEquals(Vulns("none", 1, 0), latest().vulns)
+            write("UPDATE scans SET error = 'timeout'; DELETE FROM scan_findings")
+            assertEquals(Vulns("failed", 0, 0), latest().vulns)
         }
 
     @Test

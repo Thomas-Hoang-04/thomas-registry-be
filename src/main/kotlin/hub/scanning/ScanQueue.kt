@@ -17,23 +17,20 @@ import java.time.temporal.ChronoUnit
 private const val MAX_STARTS = 2
 private const val EVER = ""
 private const val NEVER = "9999"
-private const val TARGETS =
+private const val AGAIN =
     """
-    SELECT t.repo, t.tag, t.digest, coalesce(t.pushed_at, t.first_seen_at) AS pushed_at
-    FROM tags t JOIN images i ON i.digest = t.digest WHERE i.os IS NOT NULL
-    UNION ALL
-    SELECT t.repo, t.tag, p.platform_digest, coalesce(t.pushed_at, t.first_seen_at)
-    FROM tags t JOIN image_platforms p ON p.index_digest = t.digest WHERE p.is_attestation = 0
+    ON CONFLICT (digest) DO UPDATE SET
+        status = 'queued', reason = excluded.reason, requested_by = excluded.requested_by, queued_at = excluded.queued_at, attempts = 0
+    WHERE scans.status IN ('done', 'failed')
     """
 private const val ADD =
     """
     INSERT INTO scans (digest, status, reason, queued_at)
     SELECT DISTINCT digest, 'queued', ?, ? FROM ($TARGETS)
     WHERE digest NOT IN (SELECT digest FROM scans WHERE queued_at >= ?)
-    ON CONFLICT (digest) DO UPDATE SET
-        status = 'queued', reason = excluded.reason, requested_by = NULL, queued_at = excluded.queued_at, attempts = 0
-    WHERE scans.status IN ('done', 'failed')
+    $AGAIN
     """
+private const val ASK = "INSERT INTO scans (digest, status, reason, requested_by, queued_at) VALUES (?, 'queued', 'manual', ?, ?) $AGAIN"
 private const val NEXT =
     """
     SELECT s.digest, t.repo, s.attempts FROM scans s JOIN ($TARGETS) t ON t.digest = s.digest
@@ -69,6 +66,13 @@ class ScanQueue(
         val tonight = now.with(nightAt)
         val last = if (tonight > now) tonight.minusDays(1) else tonight
         add("nightly", last.toInstant().toString())
+    }
+
+    suspend fun addAsked(
+        digests: List<String>,
+        user: String,
+    ) = db.write {
+        digests.forEach { digest -> exec(ASK, listOf(digest, user, now()).map { TextColumnType() to it }) }
     }
 
     suspend fun next(): Check? =
