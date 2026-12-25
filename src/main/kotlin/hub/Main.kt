@@ -48,6 +48,7 @@ import hub.registry.registryHttp
 import hub.retention.RetentionRunner
 import hub.retention.RetentionService
 import hub.retention.retentionRoutes
+import hub.retention.retentionRunRoutes
 import hub.scanning.trivyVersion
 import hub.sync.IndexQueue
 import hub.sync.SyncService
@@ -225,6 +226,7 @@ fun main() {
             overviewRoutes(overview)
             readmeRoutes(readme)
             retentionRoutes(retention)
+            retentionRunRoutes { queue.add(retentionRunner::run) }
             activityRoutes(activity)
 
             syncRoutes(manualSync)
