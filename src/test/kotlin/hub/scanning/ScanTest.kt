@@ -57,7 +57,7 @@ private const val PUSHES =
     UPDATE repo_images SET pushed_by = 'minh' WHERE digest = '$INDEX';
     INSERT INTO image_platforms (index_digest, platform_digest) VALUES ('$INDEX', 'sha256:7777');
     """
-private const val NOT_CHECKED = """{"status":"none","scannedAt":null,"counts":null,"error":null,"findings":[]}"""
+private const val NOT_CHECKED = """{"status":"none","scannedAt":null,"dbUpdatedAt":null,"counts":null,"error":null,"findings":[]}"""
 private const val ASKED =
     "SELECT coalesce(group_concat(digest || ' ' || reason || ' ' || coalesce(requested_by, '-'), ', '), '') " +
         "FROM (SELECT * FROM scans WHERE status = 'queued' ORDER BY digest)"
@@ -107,7 +107,7 @@ class ScanTest {
             transaction(database) { (connection.connection as Connection).update(PUSHES) }
             queue = ScanQueue(db, clock, ZoneOffset.UTC, LocalTime.of(4, 0))
             worker =
-                ScanWorker(queue, { server.up }) { _, digest ->
+                ScanWorker(queue, { server }) { _, digest ->
                     clock.now = clock.now.plusSeconds(48)
                     outcomes[digest] ?: Checked(emptyList())
                 }
@@ -174,6 +174,7 @@ class ScanTest {
                 listOf("apk-tools []", "glob [app/package.json]", "semver [app/package.json, npm/package.json]"),
                 scan.findings.map { "${it.pkg} ${it.paths}" },
             )
+            assertEquals(DATABASE.dbUpdatedAt, scan.dbUpdatedAt)
             val worst = scan.findings.first()
             assertEquals("9.1 fixed 2021-08-03T14:15:08Z", "${worst.cvssScore} ${worst.fixStatus} ${worst.publishedAt}")
             assertEquals(null, scan.findings.last().cvssScore)
@@ -185,7 +186,7 @@ class ScanTest {
             val thomas = client.signIn("thomas")
             queue.addNew()
             worker.run()
-            val failed = """"scannedAt":"2026-11-12T05:01:36Z","counts":null,"error":"timeout","findings":[]}"""
+            val failed = """"scannedAt":"2026-11-12T05:01:36Z","dbUpdatedAt":null,"counts":null,"error":"timeout","findings":[]}"""
             assertEquals("""{"status":"failed",$failed""", client.scan("team/app?digest=$ARM64", thomas).bodyAsText())
             assertEquals(202, client.ask("team/app?digest=$ARM64", thomas))
             assertEquals("""{"status":"queued",$failed""", client.scan("team/app?digest=$ARM64", thomas).bodyAsText())

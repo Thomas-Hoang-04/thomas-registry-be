@@ -12,7 +12,7 @@ import java.time.Duration
 import java.time.Instant
 
 private const val RECENT_LIMIT = 20
-private val NEVER_CHECKED = Scan("none", null, null, null, emptyList())
+private val NEVER_CHECKED = Scan("none", null, null, null, null, emptyList())
 
 class ScanService(
     private val db: Db,
@@ -43,7 +43,7 @@ class ScanService(
                 val error = rs.getString("error")
                 val scannedAt = rs.getString("scanned_at")
                 val counts = if (scannedAt == null || error != null) null else counts(issues)
-                Scan(rs.getString("status"), scannedAt, counts, error, issues)
+                Scan(rs.getString("status"), scannedAt, rs.getString("db_updated_at"), counts, error, issues)
             }.singleOrNull() ?: NEVER_CHECKED
         }
 

@@ -161,7 +161,7 @@ fun main() {
             conf.registryUser,
             signer,
         )
-    val scanWorker = ScanWorker(scanQueue, trivyServer::up, trivy::check)
+    val scanWorker = ScanWorker(scanQueue, trivyServer::status, trivy::check)
     val scans = ScanService(db, scanQueue, trivyServer::status)
 
     val retention = RetentionService(db, clock)

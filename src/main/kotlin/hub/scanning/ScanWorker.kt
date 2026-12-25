@@ -4,7 +4,7 @@ import org.slf4j.LoggerFactory
 
 class ScanWorker(
     private val queue: ScanQueue,
-    private val serverUp: suspend () -> Boolean,
+    private val server: suspend () -> ServerStatus,
     private val check: suspend (repo: String, digest: String) -> Outcome,
 ) {
     private val log = LoggerFactory.getLogger(ScanWorker::class.java)
@@ -12,10 +12,11 @@ class ScanWorker(
     suspend fun run() {
         while (true) {
             val next = queue.next() ?: return
-            if (!serverUp()) return
+            val status = server()
+            if (!status.up) return
             val started = queue.start(next)
             val outcome = runCatching { check(started.repo, started.digest) }.getOrElse { unexpected(started, it) }
-            queue.finish(started, outcome)
+            queue.finish(started, outcome, status.dbUpdatedAt)
             log.info("Checked ${started.repo}@${started.digest}: ${summary(outcome)}")
         }
     }

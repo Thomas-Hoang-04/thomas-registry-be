@@ -93,9 +93,10 @@ class ScanQueue(
     suspend fun finish(
         check: Check,
         outcome: Outcome,
+        dbUpdatedAt: String?,
     ) = db.write {
         when (outcome) {
-            is Checked -> store(check.digest, outcome.findings, null)
+            is Checked -> store(check.digest, outcome.findings, null, dbUpdatedAt)
             is Failed -> store(check.digest, emptyList(), outcome.error)
             is Interrupted -> interrupt(check.digest, check.starts, outcome.error)
         }
@@ -127,6 +128,7 @@ class ScanQueue(
         digest: String,
         findings: List<Finding>,
         failure: String?,
+        dataFrom: String? = null,
     ) {
         ScanFindings.deleteWhere { ScanFindings.digest eq digest }
         for ((
@@ -156,6 +158,7 @@ class ScanQueue(
             it[status] = if (failure == null) "done" else "failed"
             it[scannedAt] = now()
             it[error] = failure
+            it[dbUpdatedAt] = dataFrom
         }
     }
 

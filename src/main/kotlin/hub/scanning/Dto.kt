@@ -74,6 +74,7 @@ data class Issue(
 data class Scan(
     val status: String,
     val scannedAt: String?,
+    val dbUpdatedAt: String?,
     val counts: Counts?,
     val error: String?,
     val findings: List<Issue>,

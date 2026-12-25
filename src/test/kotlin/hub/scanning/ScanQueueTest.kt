@@ -65,7 +65,7 @@ class ScanQueueTest {
             SyncService(db, client, clock).run()
             queue = ScanQueue(db, clock, ZoneId.of("Asia/Ho_Chi_Minh"), LocalTime.of(4, 0))
             worker =
-                ScanWorker(queue, { up }) { repo, digest ->
+                ScanWorker(queue, { ServerStatus(up, null) }) { repo, digest ->
                     checked += "$repo $digest"
                     check(!broken) { "Stream closed" }
                     outcomes.removeFirstOrNull() ?: CLEAN

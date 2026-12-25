@@ -158,6 +158,7 @@ object Scans : Table("scans") {
     val status = text("status")
     val startedAt = text("started_at").nullable()
     val scannedAt = text("scanned_at").nullable()
+    val dbUpdatedAt = text("db_updated_at").nullable()
     val error = text("error").nullable()
     val attempts = integer("attempts")
 }

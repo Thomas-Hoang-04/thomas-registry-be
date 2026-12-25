@@ -51,7 +51,7 @@ const val OWNERS =
     WHERE t.repo = ? AND (t.digest = ? OR t.tag = ?)
     """
 
-const val CHECK = "SELECT status, scanned_at, error FROM scans WHERE digest = ?"
+const val CHECK = "SELECT status, scanned_at, db_updated_at, error FROM scans WHERE digest = ?"
 
 const val FINDINGS =
     """
