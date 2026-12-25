@@ -46,9 +46,10 @@ class TokenSigner(
     fun sign(
         subject: String,
         access: List<Access>,
+        seconds: Long = TOKEN_SECONDS,
     ): String {
         val now = clock.instant().epochSecond
-        val claims = Claims(ISSUER, subject, service, now + TOKEN_SECONDS, now, now, newId(), access)
+        val claims = Claims(ISSUER, subject, service, now + seconds, now, now, newId(), access)
         val body = "$header.${encode(Json.encodeToString(claims))}"
         val signature = Signature.getInstance("SHA256withECDSAinP1363Format")
         signature.initSign(key)

@@ -152,3 +152,29 @@ object RetentionRules : Table("retention_rules") {
     val updatedBy = text("updated_by").nullable()
     val updatedAt = text("updated_at").nullable()
 }
+
+object Scans : Table("scans") {
+    val digest = text("digest")
+    val status = text("status")
+    val startedAt = text("started_at").nullable()
+    val scannedAt = text("scanned_at").nullable()
+    val error = text("error").nullable()
+    val attempts = integer("attempts")
+}
+
+object ScanFindings : Table("scan_findings") {
+    val digest = text("digest")
+    val vulnId = text("vuln_id")
+    val pkgName = text("pkg_name")
+    val installed = text("installed")
+    val pkgPath = text("pkg_path")
+    val severity = text("severity")
+    val fixed = text("fixed").nullable()
+    val title = text("title").nullable()
+    val url = text("url").nullable()
+    val description = text("description").nullable()
+    val cvssScore = double("cvss_score").nullable()
+    val cvssVector = text("cvss_vector").nullable()
+    val publishedAt = text("published_at").nullable()
+    val status = text("status").nullable()
+}

@@ -17,6 +17,7 @@ COPY --from=jre /jre /opt/java
 RUN adduser -D -H -u 10001 -s /sbin/nologin hub \
  && install -d -o 10001 -g 10001 /native
 COPY --from=build /src/build/libs/*-all.jar /app/hub-api.jar
+COPY trivy.yaml /app/
 USER 10001
 # /tmp is noexec, so sqlite-jdbc and Jansi unpack their native libraries into /native (a tmpfs with exec in compose)
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=40 -Dorg.sqlite.tmpdir=/native -Djansi.tmpdir=/native"

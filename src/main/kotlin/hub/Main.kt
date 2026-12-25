@@ -49,6 +49,10 @@ import hub.retention.RetentionRunner
 import hub.retention.RetentionService
 import hub.retention.retentionRoutes
 import hub.retention.retentionRunRoutes
+import hub.scanning.ScanQueue
+import hub.scanning.ScanWorker
+import hub.scanning.TrivyClient
+import hub.scanning.TrivyServer
 import hub.scanning.trivyVersion
 import hub.sync.IndexQueue
 import hub.sync.SyncService
@@ -73,12 +77,15 @@ import kotlin.io.path.Path
 import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 const val API_PORT = 8080
 const val EVENTS_PORT = 8081
 private val SYNC_EVERY = 15.minutes
 private val PRUNE_EVERY = 1.hours
 private val NIGHTLY = LocalTime.of(2, 30)
+private val SCAN = LocalTime.of(4, 0)
+private val SCAN_EVERY = 30.seconds
 
 fun main() {
     val conf = Config.fromEnv(System.getenv())
@@ -141,6 +148,19 @@ fun main() {
             sync::stale,
         ) { lastGc(Path(conf.gcStateDir)) }
 
+    val scanQueue = ScanQueue(db, clock, conf.zone, SCAN)
+    val trivyServer = TrivyServer(CIO.create(), conf.trivyServer)
+    val trivy =
+        TrivyClient(
+            trivyServer,
+            conf.trivyServer,
+            conf.trivyToken,
+            conf.registryUrl,
+            conf.registryUser,
+            signer,
+        )
+    val scans = ScanWorker(scanQueue, trivyServer::up, trivy::check)
+
     val retention = RetentionService(db, clock)
     val retentionRunner = RetentionRunner(db, registry, retention, clock, deletion.guard)
     val activityPrune = ActivityPrune(db, clock)
@@ -173,7 +193,16 @@ fun main() {
     val accessTokens = AccessTokenService(db, clock)
 
     val workers = workerScope()
-    val queue = IndexQueue(workers, sync::repo)
+    val queue =
+        IndexQueue(workers) { repo ->
+            sync.repo(repo)
+            scanQueue.addNew()
+        }
+    val fullSync =
+        suspend {
+            sync.run()
+            scanQueue.addNew()
+        }
     val rules =
         BotRules(
             conf.backendSubnet,
@@ -189,13 +218,23 @@ fun main() {
             queue,
         )
 
-    workers.every(SYNC_EVERY) { queue.add(sync::run) }
+    workers.every(SYNC_EVERY) { queue.add(fullSync) }
     workers.every(PRUNE_EVERY) {
         auth.prune()
         passkeys.prune()
         tokens.prune()
     }
-    val manualSync = ManualSync(db, clock) { queue.add(sync::run) }
+    workers.nightly(SCAN, conf.zone, clock, scanQueue::addNight)
+    var recovered = false
+    workers.every(SCAN_EVERY) {
+        if (!recovered) {
+            scanQueue.resume()
+            scanQueue.addMissed()
+            recovered = true
+        }
+        scans.run()
+    }
+    val manualSync = ManualSync(db, clock) { queue.add(fullSync) }
     workers.nightly(NIGHTLY, conf.zone, clock) { queue.add(retentionRunner::run) }
     workers.nightly(NIGHTLY, conf.zone, clock) { activityPrune.run() }
 

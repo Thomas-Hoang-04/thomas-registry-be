@@ -18,7 +18,7 @@ class MigrationsTest {
         Migrations.apply(db)
         transaction(db) {
             val jdbc = connection.connection as Connection
-            assertEquals("5", jdbc.scalar("SELECT COUNT(*) FROM schema_version"))
+            assertEquals("6", jdbc.scalar("SELECT COUNT(*) FROM schema_version"))
             assertEquals("18", jdbc.scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'"))
             assertEquals("10", jdbc.scalar("SELECT keep_newest FROM retention_rules WHERE scope = '_default'"))
             assertEquals("0", jdbc.scalar("SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name = 'last_seen_at'"))

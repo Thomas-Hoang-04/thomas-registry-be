@@ -1,0 +1,4 @@
+allow-rules:
+  - id: image-files
+    description: Only the image config is checked, never the files in its layers
+    path: /
