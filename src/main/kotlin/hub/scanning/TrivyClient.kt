@@ -10,12 +10,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.net.URI
+import java.nio.file.Path
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteRecursively
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 private val CHECK_LIMIT = 10.minutes
 private val CLIENT_LIMIT = CHECK_LIMIT + 1.minutes
 private const val CACHE_DIR = "/trivy"
+private const val TEMP_DIR = "/trivy/tmp"
+private const val MEMORY = "512MiB"
 private const val SECRET_CONFIG = "/app/trivy.yaml"
 private const val SIGKILL_EXIT = 137
 private const val NOT_READ = "unable to find the specified image"
@@ -43,6 +50,7 @@ class TrivyClient(
     private val signer: TokenSigner,
     private val binary: String = "trivy",
     private val limit: Duration = CHECK_LIMIT,
+    private val temp: Path = Path(TEMP_DIR),
 ) {
     private val registry = URI(registryUrl).authority
     private val log = LoggerFactory.getLogger(TrivyClient::class.java)
@@ -54,7 +62,7 @@ class TrivyClient(
         coroutineScope {
             val process =
                 withContext(Dispatchers.IO) {
-                    ProcessBuilder(command(repo, digest)).start()
+                    start(command(repo, digest))
                 }
             val report = async(Dispatchers.IO) { process.inputReader().readText() }
             val message = async(Dispatchers.IO) { process.errorReader().readText() }
@@ -67,6 +75,13 @@ class TrivyClient(
                 else -> failure(digest, message.await())
             }
         }
+
+    @OptIn(ExperimentalPathApi::class)
+    private fun start(command: List<String>): Process {
+        temp.deleteRecursively()
+        temp.createDirectories()
+        return ProcessBuilder(command).apply { environment() += mapOf("TMPDIR" to "$temp", "GOMEMLIMIT" to MEMORY) }.start()
+    }
 
     private suspend fun failure(
         digest: String,
@@ -100,7 +115,7 @@ class TrivyClient(
             )
             addAll(listOf("--image-src", "remote", "--insecure", "--cache-dir", CACHE_DIR))
             addAll(listOf("--scanners", "vuln,secret", "--image-config-scanners", "secret", "--secret-config", SECRET_CONFIG))
-            addAll(listOf("--skip-java-db-update", "--offline-scan", "--skip-version-check", "--disable-telemetry"))
+            addAll(listOf("--skip-java-db-update", "--offline-scan", "--skip-version-check", "--disable-telemetry", "--parallel", "1"))
             addAll(
                 listOf(
                     "--timeout",

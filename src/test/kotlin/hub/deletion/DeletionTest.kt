@@ -1,5 +1,6 @@
 package hub.deletion
 
+import hub.SharedLock
 import hub.TestClock
 import hub.auth.AuthService
 import hub.auth.authPlugins
@@ -83,7 +84,7 @@ class DeletionTest {
                 authPlugins(SIGN_KEY, ENCRYPT_KEY, auth)
                 routing {
                     authRoutes(auth)
-                    deletionRoutes(DeletionService(db, client, clock))
+                    deletionRoutes(DeletionService(db, client, clock, SharedLock(dir.resolve("deletions.lock"))))
                 }
             }
             test()

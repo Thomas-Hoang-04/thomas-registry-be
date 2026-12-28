@@ -16,5 +16,5 @@ class Db(
 
     suspend fun <T> write(block: JdbcTransaction.() -> T): T = withContext(writer) { transaction(database) { block() } }
 
-    suspend fun <T> read(block: JdbcTransaction.() -> T): T = withContext(readers) { transaction(database) { block() } }
+    suspend fun <T> read(block: JdbcTransaction.() -> T): T = withContext(readers) { transaction(database, readOnly = true) { block() } }
 }

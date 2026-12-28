@@ -46,6 +46,7 @@ dependencies {
     testImplementation(libs.testcontainers.junit.jupiter)
     constraints {
         testImplementation(libs.commons.codec)
+        testImplementation(libs.commons.lang3)
     }
     testRuntimeOnly(libs.junit.launcher)
     runtimeOnly(libs.jcl.over.slf4j)

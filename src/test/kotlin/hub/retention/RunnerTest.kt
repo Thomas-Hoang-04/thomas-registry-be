@@ -1,5 +1,6 @@
 package hub.retention
 
+import hub.SharedLock
 import hub.TestClock
 import hub.auth.User
 import hub.db.Db
@@ -16,7 +17,6 @@ import hub.sync.SINGLE
 import hub.sync.SyncService
 import hub.testSigner
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.io.TempDir
@@ -73,7 +73,7 @@ class RunnerTest {
             SyncService(db, client, clock).run()
             write(PUSHES)
             retention = RetentionService(db, clock)
-            runner = RetentionRunner(db, client, retention, clock, Mutex())
+            runner = RetentionRunner(db, client, retention, clock, SharedLock(dir.resolve("deletions.lock")))
             test()
         }
 

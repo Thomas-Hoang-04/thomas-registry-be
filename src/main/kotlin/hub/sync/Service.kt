@@ -5,6 +5,7 @@ import hub.db.ImagePlatforms
 import hub.db.Images
 import hub.db.ManifestBlobs
 import hub.db.RepoImages
+import hub.db.SyncState
 import hub.db.Tags
 import hub.registry.RegistryClient
 import hub.registry.RegistryUnavailable
@@ -37,20 +38,15 @@ class SyncService(
 ) {
     private val log = LoggerFactory.getLogger(SyncService::class.java)
 
-    @Volatile
-    var lastSyncAt: String? = null
-        private set
+    fun lastSyncAt(): String? = SyncState.selectAll().single()[SyncState.lastSyncAt]
 
-    @Volatile
-    var stale = false
-        private set
+    fun stale(): Boolean = SyncState.selectAll().single()[SyncState.stale]
 
     suspend fun run() {
         try {
             fullSync()
-            stale = false
         } catch (e: RegistryUnavailable) {
-            stale = true
+            db.write { SyncState.update { it[stale] = true } }
             log.warn("Full sync skipped: ${e.reason}")
         }
     }
@@ -69,8 +65,11 @@ class SyncService(
         db.write {
             Tags.deleteWhere { Tags.repo notInList repos.keys }
             RepoImages.deleteWhere { RepoImages.repo notInList repos.keys }
+            SyncState.update {
+                it[lastSyncAt] = now
+                it[stale] = false
+            }
         }
-        lastSyncAt = now
         log.info("Full sync finished: ${repos.size} repositories, ${repos.values.sumOf { it.size }} tags, $added new images")
     }
 

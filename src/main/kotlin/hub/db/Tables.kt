@@ -179,3 +179,8 @@ object ScanFindings : Table("scan_findings") {
     val publishedAt = text("published_at").nullable()
     val status = text("status").nullable()
 }
+
+object SyncState : Table("sync_state") {
+    val lastSyncAt = text("last_sync_at").nullable()
+    val stale = bool("stale")
+}

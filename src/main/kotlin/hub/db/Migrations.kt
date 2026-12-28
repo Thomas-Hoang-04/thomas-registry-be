@@ -7,7 +7,7 @@ import java.sql.Connection
 import java.time.Instant
 
 object Migrations {
-    private val files = (1..6).map { "registry_v$it.sql" }
+    private val files = (1..7).map { "registry_v$it.sql" }
     private val log = LoggerFactory.getLogger(Migrations::class.java)
 
     fun apply(db: Database) {

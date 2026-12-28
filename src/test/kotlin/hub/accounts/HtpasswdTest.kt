@@ -35,10 +35,10 @@ class HtpasswdTest {
                 ),
             )
             assertEquals(
-                listOf("htpasswd"),
+                listOf(".htpasswd.lock", "htpasswd"),
                 withContext(Dispatchers.IO) {
                     Files.list(dir)
-                }.map { it.fileName.toString() }.toList(),
+                }.map { it.fileName.toString() }.sorted().toList(),
             )
         }
 

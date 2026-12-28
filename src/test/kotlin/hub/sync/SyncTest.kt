@@ -46,13 +46,15 @@ class SyncTest {
 
     private fun read(sql: String) = transaction(database) { (connection.connection as Connection).scalar(sql) }
 
+    private fun <T> saved(value: SyncService.() -> T) = transaction(database) { sync.value() }
+
     private fun write(sql: String) = transaction(database) { (connection.connection as Connection).update(sql) }
 
     @Test
     fun `indexes a multi-arch image with its platforms, attestation and build steps`() =
         runTest {
             sync.run()
-            assertEquals("2026-11-12T02:00:00Z", sync.lastSyncAt)
+            assertEquals("2026-11-12T02:00:00Z", saved { lastSyncAt() })
             assertEquals("4", read("SELECT COUNT(*) FROM tags WHERE first_seen_at = '2026-11-12T02:00:00Z' AND pushed_by IS NULL"))
             assertEquals("3", read("SELECT COUNT(*) FROM repo_images WHERE pushed_by IS NULL AND pull_count = 0"))
             assertEquals("6", read("SELECT COUNT(*) FROM images"))
@@ -90,7 +92,7 @@ class SyncTest {
             clock.now = START + Duration.ofMinutes(15)
             sync.run()
             assertEquals(emptyList(), registry.fetched)
-            assertEquals("2026-11-12T02:15:00Z", sync.lastSyncAt)
+            assertEquals("2026-11-12T02:15:00Z", saved { lastSyncAt() })
             assertEquals("4", read("SELECT COUNT(*) FROM tags WHERE first_seen_at = '2026-11-12T02:00:00Z'"))
             assertEquals("thomas 7", read("SELECT pushed_by || ' ' || pull_count FROM tags WHERE repo = 'team/app' AND tag = '1.4.2'"))
         }
@@ -127,13 +129,13 @@ class SyncTest {
             registry.up = false
             clock.now = START + Duration.ofMinutes(15)
             sync.run()
-            assertEquals(true, sync.stale)
-            assertEquals("2026-11-12T02:00:00Z", sync.lastSyncAt)
+            assertEquals(true, saved { stale() })
+            assertEquals("2026-11-12T02:00:00Z", saved { lastSyncAt() })
             assertEquals("4", read("SELECT COUNT(*) FROM tags"))
             registry.up = true
             sync.run()
-            assertEquals(false, sync.stale)
-            assertEquals("2026-11-12T02:15:00Z", sync.lastSyncAt)
+            assertEquals(false, saved { stale() })
+            assertEquals("2026-11-12T02:15:00Z", saved { lastSyncAt() })
         }
 
     @Test
@@ -142,7 +144,7 @@ class SyncTest {
             sync.repo("team/tool")
             assertEquals("team/tool 0.9.0", read("SELECT group_concat(repo || ' ' || tag) FROM tags"))
             assertEquals("1", read("SELECT COUNT(*) FROM images"))
-            assertEquals(null, sync.lastSyncAt)
+            assertEquals(null, saved { lastSyncAt() })
             registry.tags.getValue("team/tool").clear()
             sync.repo("team/tool")
             assertEquals("0", read("SELECT COUNT(*) FROM tags"))

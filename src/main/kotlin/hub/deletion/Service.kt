@@ -1,5 +1,6 @@
 package hub.deletion
 
+import hub.SharedLock
 import hub.auth.User
 import hub.catalog.canDeleteImage
 import hub.catalog.notFound
@@ -11,8 +12,6 @@ import hub.http.ApiException
 import hub.http.TagsChanged
 import hub.registry.RegistryClient
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -39,9 +38,8 @@ class DeletionService(
     private val db: Db,
     private val registry: RegistryClient,
     private val clock: Clock,
+    val guard: SharedLock,
 ) {
-    val guard = Mutex()
-
     suspend fun removeTag(
         user: User,
         repo: String,

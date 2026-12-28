@@ -72,6 +72,8 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.Clock
 import java.time.LocalTime
@@ -92,6 +94,7 @@ private val SCAN_EVERY = 30.seconds
 fun main() {
     val conf = Config.fromEnv(System.getenv())
     val dbConn = connect(conf.dbPath)
+    val dataDir = Path(conf.dbPath).toAbsolutePath().parent
     Migrations.apply(dbConn)
 
     val version =
@@ -131,11 +134,11 @@ fun main() {
 
     val sync = SyncService(db, registry, clock)
 
-    val system = SystemService(registry, sync::lastSyncAt)
+    val system = SystemService(registry) { db.read { sync.lastSyncAt() } }
 
     val catalog = CatalogService(db, sync::stale)
 
-    val deletion = DeletionService(db, registry, clock)
+    val deletion = DeletionService(db, registry, clock, SharedLock(dataDir.resolve("deletions.lock")))
 
     val activity = ActivityService(db)
 
@@ -196,16 +199,22 @@ fun main() {
     val accessTokens = AccessTokenService(db, clock)
 
     val workers = workerScope()
+    val indexLock = SharedLock(dataDir.resolve("index.lock"))
     val queue =
         IndexQueue(workers) { repo ->
-            sync.repo(repo)
-            scanQueue.addNew()
+            indexLock.withLock {
+                sync.repo(repo)
+                scanQueue.addNew()
+            }
         }
     val fullSync =
         suspend {
-            sync.run()
-            scanQueue.addNew()
+            indexLock.withLock {
+                sync.run()
+                scanQueue.addNew()
+            }
         }
+    val cleanup = suspend { indexLock.withLock(retentionRunner::run) }
     val rules =
         BotRules(
             conf.backendSubnet,
@@ -221,30 +230,36 @@ fun main() {
             queue,
         )
 
-    workers.every(SYNC_EVERY) { queue.add(fullSync) }
+    val eventServer =
+        embeddedServer(Netty, EVENTS_PORT) {
+            eventPlugins(conf.eventsToken)
+            routing { eventRoutes(queue, events) }
+        }
     workers.every(PRUNE_EVERY) {
         auth.prune()
         passkeys.prune()
         tokens.prune()
     }
-    workers.nightly(SCAN, conf.zone, clock, scanQueue::addNight)
-    var recovered = false
-    workers.every(SCAN_EVERY) {
-        if (!recovered) {
-            scanQueue.resume()
-            scanQueue.addMissed()
-            recovered = true
-        }
-        scanWorker.run()
-    }
     val manualSync = ManualSync(db, clock) { queue.add(fullSync) }
-    workers.nightly(NIGHTLY, conf.zone, clock) { queue.add(retentionRunner::run) }
-    workers.nightly(NIGHTLY, conf.zone, clock) { activityPrune.run() }
-
-    embeddedServer(Netty, EVENTS_PORT) {
-        eventPlugins(conf.eventsToken)
-        routing { eventRoutes(queue, events) }
-    }.start()
+    workers.launch {
+        lead(SharedLock(dataDir.resolve("leader.lock"))) {
+            eventServer.start()
+            coroutineContext.job.invokeOnCompletion { eventServer.stop() }
+            every(SYNC_EVERY) { queue.add(fullSync) }
+            nightly(NIGHTLY, conf.zone, clock) { queue.add(cleanup) }
+            nightly(NIGHTLY, conf.zone, clock) { activityPrune.run() }
+            nightly(SCAN, conf.zone, clock) { scanQueue.addNight() }
+            var recovered = false
+            every(SCAN_EVERY) {
+                if (!recovered) {
+                    scanQueue.resume()
+                    scanQueue.addMissed()
+                    recovered = true
+                }
+                scanWorker.run()
+            }
+        }
+    }
 
     embeddedServer(Netty, configure = { h2cConnector(API_PORT) }) {
         plugins(conf.hubOrigin)
@@ -268,7 +283,7 @@ fun main() {
             overviewRoutes(overview)
             readmeRoutes(readme)
             retentionRoutes(retention)
-            retentionRunRoutes { queue.add(retentionRunner::run) }
+            retentionRunRoutes { queue.add(cleanup) }
             activityRoutes(activity)
 
             syncRoutes(manualSync)

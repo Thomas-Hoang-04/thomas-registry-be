@@ -1,12 +1,11 @@
 package hub.retention
 
+import hub.SharedLock
 import hub.db.Activity
 import hub.db.Db
 import hub.db.Tags
 import hub.db.rows
 import hub.registry.RegistryClient
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -23,7 +22,7 @@ class RetentionRunner(
     private val registry: RegistryClient,
     private val retention: RetentionService,
     private val clock: Clock,
-    private val guard: Mutex,
+    private val guard: SharedLock,
 ) {
     private val log = LoggerFactory.getLogger(RetentionRunner::class.java)
 

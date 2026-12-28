@@ -164,7 +164,7 @@ class LiveRegistryTest {
                 auth.signIn(dan.username, dan.password)
                 assertEquals("1", read("SELECT COUNT(*) FROM activity WHERE action = 'sign_in' AND actor = 'dan'"))
 
-                val deletion = DeletionService(db, client, Clock.systemUTC())
+                val deletion = DeletionService(db, client, Clock.systemUTC(), SharedLock(dir.resolve("deletions.lock")))
                 val thomas = User("thomas", true)
                 until("SELECT COUNT(*) FROM tags WHERE tag = 'marker'", "0")
                 docker.tag(REPO, "2.0")

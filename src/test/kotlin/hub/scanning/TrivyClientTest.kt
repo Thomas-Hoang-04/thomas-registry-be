@@ -13,7 +13,9 @@ import kotlinx.serialization.json.long
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.util.Base64
+import kotlin.io.path.createDirectories
 import kotlin.io.path.readLines
+import kotlin.io.path.readText
 import kotlin.io.path.setPosixFilePermissions
 import kotlin.io.path.writeText
 import kotlin.test.Test
@@ -41,7 +43,17 @@ class TrivyClientTest {
         binary.writeText("#!/bin/sh\n$script\n")
         binary.setPosixFilePermissions(permissions("rwx------"))
         val client =
-            TrivyClient(server, "http://trivy:4954", "trivy-token", "http://registry:5000", "hub-bot", testSigner, binary.toString(), limit)
+            TrivyClient(
+                server,
+                "http://trivy:4954",
+                "trivy-token",
+                "http://registry:5000",
+                "hub-bot",
+                testSigner,
+                binary.toString(),
+                limit,
+                dir.resolve("tmp"),
+            )
         return runBlocking { client.check("team/app", "sha256:3333") }
     }
 
@@ -58,6 +70,15 @@ class TrivyClientTest {
         assertEquals("hub-bot", token.getValue("sub").jsonPrimitive.content)
         assertEquals("""[{"type":"repository","name":"team/app","actions":["pull"]}]""", token.getValue("access").toString())
         assertEquals(600, token.getValue("exp").jsonPrimitive.long - token.getValue("iat").jsonPrimitive.long)
+    }
+
+    @Test
+    fun `a check starts with an empty folder on disk for its files, and a memory limit`() {
+        val temp = dir.resolve("tmp")
+        temp.createDirectories().resolve("left").writeText("by a killed check")
+        val seen = dir.resolve("seen")
+        check($$"""echo "$(ls $TMPDIR) $TMPDIR $GOMEMLIMIT" > $${seen}; echo '{"SchemaVersion":2}'""")
+        assertEquals(" $temp 512MiB", seen.readText().trimEnd())
     }
 
     @Test

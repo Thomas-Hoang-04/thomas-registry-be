@@ -5,7 +5,7 @@ import hub.registry.RegistryUnavailable
 
 class SystemService(
     private val registry: RegistryClient,
-    private val lastSyncAt: () -> String?,
+    private val lastSyncAt: suspend () -> String?,
 ) {
     suspend fun health(): Health {
         val up =

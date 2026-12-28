@@ -1,8 +1,7 @@
 package hub.accounts
 
+import hub.SharedLock
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
@@ -16,7 +15,7 @@ private val OWNER_ONLY = PosixFilePermissions.asFileAttribute(PosixFilePermissio
 class Htpasswd(
     private val path: Path,
 ) {
-    private val lock = Mutex()
+    private val lock = SharedLock(path.resolveSibling(".htpasswd.lock"))
 
     fun users(): List<String> = read().keys.toList()
 
