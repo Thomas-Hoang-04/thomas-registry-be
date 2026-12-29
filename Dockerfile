@@ -11,9 +11,18 @@ FROM eclipse-temurin:21-jdk-alpine AS jre
 RUN jlink --add-modules java.base,java.management,java.naming,java.sql,java.logging,jdk.crypto.ec,jdk.jfr,jdk.unsupported \
     --strip-java-debug-attributes --no-man-pages --no-header-files --output /jre
 
+# Trivy's own release still has the old Go and x/net
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS trivy
+ARG TARGETARCH
+ADD https://github.com/aquasecurity/trivy.git#v0.77.0 /src
+WORKDIR /src
+RUN go get golang.org/x/net@v0.64.0 \
+ && CGO_ENABLED=0 GOARCH=$TARGETARCH go build -o /trivy \
+    -ldflags "-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=0.77.0" ./cmd/trivy
+
 FROM alpine:3.22 AS run
 RUN apk upgrade --no-cache
-COPY --from=aquasec/trivy:0.77.0 /usr/local/bin/trivy /usr/local/bin/trivy
+COPY --from=trivy /trivy /usr/local/bin/trivy
 COPY --from=jre /jre /opt/java
 RUN adduser -D -H -u 10001 -s /sbin/nologin hub \
  && install -d -o 10001 -g 10001 /native
