@@ -21,6 +21,6 @@ COPY --from=build /src/build/libs/*-all.jar /app/hub-api.jar
 COPY trivy.yaml /app/
 USER 10001
 # /tmp is noexec, so sqlite-jdbc and Jansi unpack their native libraries into /native (a tmpfs with exec in compose)
-ENV JAVA_TOOL_OPTIONS="-Xmx256m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Dorg.sqlite.tmpdir=/native -Djansi.tmpdir=/native"
+ENV JAVA_TOOL_OPTIONS="-Xmx384m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Dorg.sqlite.tmpdir=/native -Djansi.tmpdir=/native"
 EXPOSE 8080 8081
 ENTRYPOINT ["/opt/java/bin/java", "-jar", "/app/hub-api.jar"]
